@@ -31,7 +31,7 @@ func newInMemoryStorage() logical.Storage {
 // seedSecp256k1Key creates a secp256k1 key in storage and returns its hex private key.
 func seedSecp256k1Key(t *testing.T, ctx context.Context, storage logical.Storage, id string) string {
 	t.Helper()
-	key, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "secp256k1", nil)
+	key, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "secp256k1")
 	require.NoError(t, err)
 	return key.PrivateKey
 }
@@ -39,14 +39,14 @@ func seedSecp256k1Key(t *testing.T, ctx context.Context, storage logical.Storage
 // seedEd25519Key creates an ed25519 key in storage.
 func seedEd25519Key(t *testing.T, ctx context.Context, storage logical.Storage, id string) {
 	t.Helper()
-	_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "ed25519", nil)
+	_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "ed25519")
 	require.NoError(t, err)
 }
 
 // seedP256Key creates a P-256 key in storage.
 func seedP256Key(t *testing.T, ctx context.Context, storage logical.Storage, id string) {
 	t.Helper()
-	_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "p256", nil)
+	_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "p256")
 	require.NoError(t, err)
 }
 

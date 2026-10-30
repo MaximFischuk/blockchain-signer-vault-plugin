@@ -59,9 +59,8 @@ func (c *controller) pathKeys() *framework.Path {
 		},
 		ExistenceCheck: c.ExistenceCheck(),
 		Fields: map[string]*framework.FieldSchema{
-			service.IDLabel:       service.IDFieldSchema,
-			service.CurveLabel:    service.CurveFieldSchema,
-			service.MetadataLabel: service.MetadataFieldSchema,
+			service.IDLabel:    service.IDFieldSchema,
+			service.CurveLabel: service.CurveFieldSchema,
 		},
 	}
 }
@@ -70,7 +69,7 @@ func (c *controller) pathKey() *framework.Path {
 	return &framework.Path{
 		Pattern:         "keys/" + framework.GenericNameRegex(service.IDLabel),
 		HelpSynopsis:    "Read a private key by ID",
-		HelpDescription: "Read a private key by ID, returning the public key and metadata. The private scalar is never returned.",
+		HelpDescription: "Read a private key by ID, returning derived public key details. The private scalar is never returned.",
 		Operations: map[logical.Operation]framework.OperationHandler{
 			logical.ReadOperation:   c.NewReadOperation(),
 			logical.DeleteOperation: c.NewDeleteOperation(),

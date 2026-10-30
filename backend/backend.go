@@ -36,6 +36,7 @@ func Backend(c *logical.BackendConfig) *backend {
 			SealWrapStorage: []string{
 				"wallets/",
 				"keys/",
+				"private-keys/",
 			},
 		},
 		Paths: framework.PathAppend(

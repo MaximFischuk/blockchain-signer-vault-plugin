@@ -15,6 +15,29 @@ Project inspired by [ConsenSys quorum-hashicorp-vault-plugin](https://github.com
 
 Ethereum signing requires a `secp256k1` key. Key generation also supports `ed25519` and `p256` for generic signing.
 
+## Key storage
+
+Keys use a 34-byte binary value in Vault's seal-wrapped storage:
+
+```text
+version (uint8) | curve (uint8) | private scalar or seed (32 bytes)
+```
+
+Version is `1`. Curve IDs are `1` for `secp256k1`, `2` for `ed25519`, and `3`
+for `p256`. Ed25519 stores its seed, not the expanded private key. Values are
+written directly as bytes, without JSON or Base64; Vault's own encryption,
+serialization, and storage overhead are additional.
+
+The ID comes from the storage path. Public keys and key types are derived on
+read. Metadata and creation/update timestamps are no longer stored or exposed;
+key creation accepts only `id` and `curve`. Private key material is never
+returned through the HTTP API.
+
+**Breaking change:** legacy JSON key records are not supported. Back up existing
+keys through your established secure process before upgrading; this version
+cannot read or sign with those records. Existing entries are not automatically
+converted or overwritten.
+
 ## Documentation
 
 - Full HTTP API: [openapi.yaml](openapi.yaml)

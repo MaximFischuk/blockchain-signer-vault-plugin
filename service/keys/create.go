@@ -60,11 +60,6 @@ func (c *controller) handler() framework.OperationFunc {
 	return func(ctx context.Context, req *logical.Request, data *framework.FieldData) (*logical.Response, error) {
 		id := data.Get(service.IDLabel).(string)
 		curve := data.Get(service.CurveLabel).(string)
-		metadata, _ := data.Get(service.MetadataLabel).(map[string]string)
-		if metadata == nil {
-			metadata = map[string]string{}
-		}
-
 		if id == "" {
 			return serviceErrors.ErrorResponse(errorsPkg.MissingFieldError("id"))
 		}
@@ -73,7 +68,7 @@ func (c *controller) handler() framework.OperationFunc {
 		}
 
 		ctx = log.Context(ctx, c.logger)
-		key, err := c.operations.CreateKey().WithStorage(req.Storage).Execute(ctx, id, curve, metadata)
+		key, err := c.operations.CreateKey().WithStorage(req.Storage).Execute(ctx, id, curve)
 		if err != nil {
 			if isClientError(err) {
 				return serviceErrors.ErrorResponse(err)

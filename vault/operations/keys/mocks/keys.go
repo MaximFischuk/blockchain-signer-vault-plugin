@@ -131,18 +131,18 @@ func (m *MockCreateKeyOperation) EXPECT() *MockCreateKeyOperationMockRecorder {
 }
 
 // Execute mocks base method.
-func (m *MockCreateKeyOperation) Execute(ctx context.Context, id, curve string, metadata map[string]string) (*entities.PrivateKey, error) {
+func (m *MockCreateKeyOperation) Execute(ctx context.Context, id, curve string) (*entities.PrivateKey, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Execute", ctx, id, curve, metadata)
+	ret := m.ctrl.Call(m, "Execute", ctx, id, curve)
 	ret0, _ := ret[0].(*entities.PrivateKey)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Execute indicates an expected call of Execute.
-func (mr *MockCreateKeyOperationMockRecorder) Execute(ctx, id, curve, metadata interface{}) *gomock.Call {
+func (mr *MockCreateKeyOperationMockRecorder) Execute(ctx, id, curve interface{}) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Execute", reflect.TypeOf((*MockCreateKeyOperation)(nil).Execute), ctx, id, curve, metadata)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Execute", reflect.TypeOf((*MockCreateKeyOperation)(nil).Execute), ctx, id, curve)
 }
 
 // WithStorage mocks base method.

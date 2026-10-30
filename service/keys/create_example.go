@@ -15,9 +15,6 @@ func ExampleKey() *entities.PrivateKey {
 		Curve:      crypto.Secp256k1,
 		PrivateKey: "0011223344556677889900112233445566778899001122334455667788990011",
 		PublicKey:  "020011223344556677889900112233445566778899001122334455667788990011",
-		Metadata: map[string]string{
-			"example": "metadata",
-		},
 	}
 }
 

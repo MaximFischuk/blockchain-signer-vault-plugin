@@ -332,10 +332,6 @@ components:
           $ref: '#/components/schemas/KeyID'
         curve:
           $ref: '#/components/schemas/Curve'
-        metadata:
-          type: object
-          additionalProperties:
-            type: string
     SignHashRequest:
       type: object
       required: [hash]
@@ -542,7 +538,7 @@ components:
           $ref: '#/components/schemas/EthereumQuantity'
     KeyCreatedData:
       type: object
-      required: [id, curve, public_key, metadata]
+      required: [id, curve, public_key]
       properties:
         id:
           $ref: '#/components/schemas/KeyID'
@@ -550,25 +546,15 @@ components:
           $ref: '#/components/schemas/Curve'
         public_key:
           $ref: '#/components/schemas/Hex'
-        metadata:
-          type: object
-          additionalProperties:
-            type: string
     KeyReadData:
       allOf:
         - $ref: '#/components/schemas/KeyCreatedData'
         - type: object
-          required: [key_type, created_at, updated_at]
+          required: [key_type]
           properties:
             key_type:
               type: string
               enum: [EC, OKP]
-            created_at:
-              type: string
-              format: date-time
-            updated_at:
-              type: string
-              format: date-time
     KeyListData:
       type: object
       required: [keys]

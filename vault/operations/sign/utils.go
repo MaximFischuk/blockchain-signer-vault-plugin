@@ -10,7 +10,6 @@ import (
 	"crypto/sha3"
 	"crypto/sha512"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"math/big"
 	"strings"
@@ -21,7 +20,6 @@ import (
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/hashicorp/vault/sdk/logical"
-	coreErrors "github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/errors"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/entities"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/storage"
@@ -101,15 +99,7 @@ func parseEthereumData(value string) ([]byte, error) {
 }
 
 func loadKey(ctx context.Context, s logical.Storage, id string) (*entities.PrivateKey, error) {
-	var key entities.PrivateKey
-	if err := storage.ReadJSON(ctx, s, storage.PrivateKeysStorageKey(id), &key); err != nil {
-		var coreErr *coreErrors.Error
-		if errors.As(err, &coreErr) && coreErr.Code == coreErrors.StorageEntryNotFoundCode {
-			return nil, coreErr
-		}
-		return nil, err
-	}
-	return &key, nil
+	return storage.ReadPrivateKey(ctx, s, id)
 }
 
 func hashMessage(message []byte, hashFn HashFunction) ([]byte, error) {

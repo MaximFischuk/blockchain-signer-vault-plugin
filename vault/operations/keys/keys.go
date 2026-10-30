@@ -20,7 +20,7 @@ type KeysOperations interface {
 }
 
 type CreateKeyOperation interface {
-	Execute(ctx context.Context, id, curve string, metadata map[string]string) (*entities.PrivateKey, error)
+	Execute(ctx context.Context, id, curve string) (*entities.PrivateKey, error)
 	WithStorage(storage logical.Storage) CreateKeyOperation
 }
 
