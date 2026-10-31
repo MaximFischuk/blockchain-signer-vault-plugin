@@ -8,13 +8,10 @@ import (
 
 func ExampleKey() *entities.PrivateKey {
 	return &entities.PrivateKey{
-		// Real secp256k1 values: 32-byte private scalar and 33-byte
-		// compressed public point, both as lowercase hex — no 0x prefix.
-		ID:         "example-key-id",
-		KeyType:    crypto.KeyTypeEC,
-		Curve:      crypto.Secp256k1,
-		PrivateKey: "0011223344556677889900112233445566778899001122334455667788990011",
-		PublicKey:  "020011223344556677889900112233445566778899001122334455667788990011",
+		ID:        "example-key-id",
+		KeyType:   crypto.KeyTypeEC,
+		Curve:     crypto.Secp256k1,
+		PublicKey: "020011223344556677889900112233445566778899001122334455667788990011",
 	}
 }
 

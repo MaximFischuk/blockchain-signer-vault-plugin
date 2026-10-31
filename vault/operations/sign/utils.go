@@ -19,7 +19,9 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
+	ethereumCrypto "github.com/ethereum/go-ethereum/crypto"
 	"github.com/hashicorp/vault/sdk/logical"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/memzero"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/entities"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/storage"
@@ -139,39 +141,28 @@ func signHash(key *entities.PrivateKey, hash []byte) (string, error) {
 	}
 }
 
-func signSecp256k1(privKeyHex string, hash []byte) (string, error) {
-	privKeyBytes, err := hex.DecodeString(privKeyHex)
-	if err != nil {
-		return "", fmt.Errorf("failed to decode secp256k1 private key: %w", err)
-	}
-
+func signSecp256k1(privKeyBytes []byte, hash []byte) (string, error) {
 	privKey := secp256k1.PrivKeyFromBytes(privKeyBytes)
+	defer privKey.Zero()
 	sig := secp256k1ecdsa.Sign(privKey, hash)
 	return hex.EncodeToString(sig.Serialize()), nil
 }
 
-func signEd25519(privKeyHex string, hash []byte) (string, error) {
-	seedBytes, err := hex.DecodeString(privKeyHex)
-	if err != nil {
-		return "", fmt.Errorf("failed to decode ed25519 private key: %w", err)
-	}
-
+func signEd25519(seedBytes []byte, hash []byte) (string, error) {
 	privKey := ed25519.NewKeyFromSeed(seedBytes)
+	defer memzero.Slice(privKey)
 	sig := ed25519.Sign(privKey, hash)
 	return hex.EncodeToString(sig), nil
 }
 
-func signP256(privKeyHex string, hash []byte) (string, error) {
-	privKeyBytes, err := hex.DecodeString(privKeyHex)
-	if err != nil {
-		return "", fmt.Errorf("failed to decode P-256 private key: %w", err)
-	}
-
+func signP256(privKeyBytes []byte, hash []byte) (string, error) {
 	curve := elliptic.P256()
 	privKey, err := ecdsa.ParseRawPrivateKey(curve, privKeyBytes)
 	if err != nil {
 		return "", fmt.Errorf("failed to parse P-256 private key: %w", err)
 	}
+	// nolint:staticcheck // Ignore staticcheck warning for memzero
+	defer memzero.Slice(privKey.D.Bits())
 
 	r, s, err := ecdsa.Sign(rand.Reader, privKey, hash)
 	if err != nil {
@@ -186,4 +177,15 @@ func signP256(privKeyHex string, hash []byte) (string, error) {
 	copy(sig[64-len(sBytes):64], sBytes)
 
 	return hex.EncodeToString(sig), nil
+}
+
+func signEthereumHash(privateKey, hash []byte) ([]byte, error) {
+	defer memzero.Slice(privateKey)
+	key, err := ethereumCrypto.ToECDSA(privateKey)
+	if err != nil {
+		return nil, fmt.Errorf("decode secp256k1 private key: %w", err)
+	}
+	// nolint:staticcheck // Ignore staticcheck warning for memzero
+	defer memzero.Slice(key.D.Bits())
+	return ethereumCrypto.Sign(hash, key)
 }

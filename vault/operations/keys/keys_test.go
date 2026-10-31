@@ -68,7 +68,7 @@ func TestCreateKeyOperation_HappyPath(t *testing.T) {
 			assert.Equal(t, id, result.ID)
 			assert.Equal(t, tt.keyType, result.KeyType)
 			assert.Equal(t, tt.curve, result.Curve)
-			assert.NotEmpty(t, result.PrivateKey)
+			assert.Nil(t, result.PrivateKey)
 			assert.NotEmpty(t, result.PublicKey)
 		})
 	}
@@ -188,7 +188,7 @@ func TestReadKeyOperation_HappyPath(t *testing.T) {
 
 			assert.Equal(t, id, result.ID)
 			assert.Equal(t, tt.curve, result.Curve)
-			assert.NotEmpty(t, result.PrivateKey)
+			assert.Nil(t, result.PrivateKey)
 			assert.NotEmpty(t, result.PublicKey)
 		})
 	}
@@ -956,7 +956,7 @@ func TestAllCurves_CreateAndRead(t *testing.T) {
 			assert.Equal(t, keyID, createdKey.ID)
 			assert.Equal(t, curve, createdKey.Curve)
 			assert.Equal(t, expectedKeyType, createdKey.KeyType)
-			assert.NotEmpty(t, createdKey.PrivateKey)
+			assert.Nil(t, createdKey.PrivateKey)
 			assert.NotEmpty(t, createdKey.PublicKey)
 
 			// Read key
@@ -1208,7 +1208,7 @@ func TestDeleteKeyOperation_DeleteThenRecreate(t *testing.T) {
 	// Verify the new key has different properties
 	assert.Equal(t, id, newKey.ID)
 	assert.Equal(t, crypto.Ed25519, newKey.Curve)
-	assert.NotEqual(t, createdKey.PrivateKey, newKey.PrivateKey)
+	assert.NotEqual(t, createdKey.PublicKey, newKey.PublicKey)
 }
 
 // TestDeleteKeyOperation_StorageError tests that storage errors are properly propagated.

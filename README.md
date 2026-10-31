@@ -33,6 +33,17 @@ read. Metadata and creation/update timestamps are no longer stored or exposed;
 key creation accepts only `id` and `curve`. Private key material is never
 returned through the HTTP API.
 
+Signing loads a caller-owned byte buffer only after request validation and
+hashing, and zeroes it when signing finishes, including error paths. A batch
+retains this buffer only for its signing loop. Creation and public-key reads
+return public details only; generated secret buffers and accessible signing
+key scalars are explicitly zeroed. Private material is never converted to strings.
+
+Zeroization is best-effort: Go's runtime and cryptographic libraries can retain
+internal copies that these wipes cannot reach. Buffers owned by Vault's storage
+backend must not be overwritten because they may alias stored data. This does
+not protect against a compromised process, memory snapshots, or swap.
+
 **Breaking change:** legacy JSON key records are not supported. Back up existing
 keys through your established secure process before upgrading; this version
 cannot read or sign with those records. Existing entries are not automatically

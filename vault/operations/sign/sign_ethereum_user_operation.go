@@ -6,8 +6,8 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
-	ethereumCrypto "github.com/ethereum/go-ethereum/crypto"
 	"github.com/hashicorp/vault/sdk/logical"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/memzero"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/erc4337"
 )
@@ -47,13 +47,6 @@ func (o signEthereumUserOperationOperation) WithStorage(s logical.Storage) SignE
 }
 
 func (o *signEthereumUserOperationOperation) Execute(ctx context.Context, id string, request erc4337.RequestUserOperation, entryPointHex string, version EntryPointVersion, chainIDHex string) (string, error) {
-	key, err := loadKey(ctx, o.storage, id)
-	if err != nil {
-		return "", err
-	}
-	if key.Curve != crypto.Secp256k1 {
-		return "", &InvalidEthereumUserOperationError{message: fmt.Sprintf("UserOperations require a secp256k1 key, got %q", key.Curve)}
-	}
 	if !common.IsHexAddress(entryPointHex) {
 		return "", &InvalidEthereumUserOperationError{message: "entryPoint must be a valid Ethereum address"}
 	}
@@ -82,11 +75,15 @@ func (o *signEthereumUserOperationOperation) Execute(ctx context.Context, id str
 		return "", &InvalidEthereumUserOperationError{message: fmt.Sprintf("hash UserOperation: %v", err)}
 	}
 
-	privateKey, err := ethereumCrypto.HexToECDSA(key.PrivateKey)
+	key, err := loadKey(ctx, o.storage, id)
 	if err != nil {
-		return "", fmt.Errorf("decode secp256k1 private key: %w", err)
+		return "", err
 	}
-	signature, err := ethereumCrypto.Sign(digest.Bytes(), privateKey)
+	defer memzero.Slice(key.PrivateKey)
+	if key.Curve != crypto.Secp256k1 {
+		return "", &InvalidEthereumUserOperationError{message: fmt.Sprintf("UserOperations require a secp256k1 key, got %q", key.Curve)}
+	}
+	signature, err := signEthereumHash(key.PrivateKey, digest.Bytes())
 	if err != nil {
 		return "", fmt.Errorf("sign UserOperation: %w", err)
 	}

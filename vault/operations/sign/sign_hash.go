@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/vault/sdk/logical"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/memzero"
 	"github.com/mr-tron/base58"
 )
 
@@ -75,6 +76,7 @@ func (o *signHashOperation) Execute(ctx context.Context, id, hash string, encodi
 	if err != nil {
 		return "", err
 	}
+	defer memzero.Slice(key.PrivateKey)
 
 	return signHash(key, hashBytes)
 }
@@ -161,6 +163,7 @@ func (o *signMessageOperation) Execute(ctx context.Context, id, message string, 
 	if err != nil {
 		return "", err
 	}
+	defer memzero.Slice(key.PrivateKey)
 
 	return signHash(key, digest)
 }
@@ -186,17 +189,23 @@ func (o signBatchHashesOperation) WithStorage(s logical.Storage) SignBatchHashes
 }
 
 func (o *signBatchHashesOperation) Execute(ctx context.Context, id string, hashes []string, encoding MessageEncoding) ([]string, error) {
+	decoded := make([][]byte, len(hashes))
+	for i, hash := range hashes {
+		var err error
+		decoded[i], err = decodeHash(hash, encoding)
+		if err != nil {
+			return nil, fmt.Errorf("invalid hash at index %d: %w", i, err)
+		}
+	}
+
 	key, err := loadKey(ctx, o.storage, id)
 	if err != nil {
 		return nil, err
 	}
+	defer memzero.Slice(key.PrivateKey)
 
 	signatures := make([]string, len(hashes))
-	for i, hash := range hashes {
-		hashBytes, err := decodeHash(hash, encoding)
-		if err != nil {
-			return nil, fmt.Errorf("invalid hash at index %d: %w", i, err)
-		}
+	for i, hashBytes := range decoded {
 		sig, err := signHash(key, hashBytes)
 		if err != nil {
 			return nil, fmt.Errorf("failed to sign hash at index %d: %w", i, err)

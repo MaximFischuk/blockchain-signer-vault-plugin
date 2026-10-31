@@ -5,6 +5,6 @@ type PrivateKey struct {
 	ID         string `json:"id"`
 	KeyType    string `json:"key_type"`
 	Curve      string `json:"curve"`
-	PrivateKey string `json:"-"`
+	PrivateKey []byte `json:"-"`
 	PublicKey  string `json:"public_key"`
 }

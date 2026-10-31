@@ -47,6 +47,7 @@ func TestPrivateKeyBinaryRoundTrip(t *testing.T) {
 			require.NoError(t, err)
 			created, err := storage.SavePrivateKey(ctx, s, "key", tt.curve, privateKey)
 			require.NoError(t, err)
+			require.Nil(t, created.PrivateKey)
 
 			entry, err := s.Get(ctx, storage.PrivateKeysStorageKey("key"))
 			require.NoError(t, err)
@@ -56,10 +57,10 @@ func TestPrivateKeyBinaryRoundTrip(t *testing.T) {
 
 			read, err := storage.ReadPrivateKey(ctx, s, "key")
 			require.NoError(t, err)
-			require.Equal(t, created, read)
+			require.Equal(t, created.PublicKey, read.PublicKey)
 			require.Equal(t, "key", read.ID)
 			require.Equal(t, tt.curve, read.Curve)
-			require.Equal(t, tt.privateKey, read.PrivateKey)
+			require.Equal(t, privateKey, read.PrivateKey)
 			require.Equal(t, tt.publicKey, read.PublicKey)
 			require.Equal(t, tt.keyType, read.KeyType)
 
@@ -67,6 +68,16 @@ func TestPrivateKeyBinaryRoundTrip(t *testing.T) {
 			require.NoError(t, err)
 			require.NotContains(t, string(publicJSON), tt.privateKey)
 			require.NotContains(t, string(publicJSON), "private_key")
+
+			clear(read.PrivateKey)
+			require.Equal(t, make([]byte, 32), read.PrivateKey)
+			again, err := storage.ReadPrivateKey(ctx, s, "key")
+			require.NoError(t, err)
+			require.Equal(t, privateKey, again.PrivateKey)
+			clear(again.PrivateKey)
+			details, err := storage.ReadKeyDetails(ctx, s, "key")
+			require.NoError(t, err)
+			require.Equal(t, created, details)
 		})
 	}
 }
@@ -146,4 +157,25 @@ func TestSavePrivateKeyRejectsInvalidMaterial(t *testing.T) {
 			require.Nil(t, entry)
 		})
 	}
+
+}
+
+type failedKeyStorage struct {
+	logical.InmemStorage
+	value []byte
+}
+
+func (s *failedKeyStorage) Put(ctx context.Context, entry *logical.StorageEntry) error {
+	s.value = entry.Value
+	return s.InmemStorage.FailPut(true).Put(ctx, entry)
+}
+
+func TestSavePrivateKeyClearsFailedWrite(t *testing.T) {
+	s := &failedKeyStorage{}
+	privateKey := bytes.Repeat([]byte{1}, 32)
+	key, err := storage.SavePrivateKey(context.Background(), s, "key", crypto.Secp256k1, privateKey)
+	require.Error(t, err)
+	require.Nil(t, key)
+	require.Equal(t, make([]byte, 34), s.value)
+	require.Equal(t, bytes.Repeat([]byte{1}, 32), privateKey)
 }

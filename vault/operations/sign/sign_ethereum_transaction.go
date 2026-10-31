@@ -6,8 +6,8 @@ import (
 
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
-	ethereumCrypto "github.com/ethereum/go-ethereum/crypto"
 	"github.com/hashicorp/vault/sdk/logical"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/memzero"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 )
 
@@ -68,14 +68,6 @@ func (o signEthereumTransactionOperation) WithStorage(s logical.Storage) SignEth
 }
 
 func (o *signEthereumTransactionOperation) Execute(ctx context.Context, id string, transaction EthereumTransaction) (*SignedEthereumTransaction, error) {
-	key, err := loadKey(ctx, o.storage, id)
-	if err != nil {
-		return nil, err
-	}
-	if key.Curve != crypto.Secp256k1 {
-		return nil, &InvalidEthereumTransactionError{message: fmt.Sprintf("Ethereum transactions require a secp256k1 key, got %q", key.Curve)}
-	}
-
 	chainID, err := parseEthereumQuantity("chainId", transaction.ChainID, false)
 	if err != nil {
 		return nil, err
@@ -111,11 +103,21 @@ func (o *signEthereumTransactionOperation) Execute(ctx context.Context, id strin
 	if err != nil {
 		return nil, err
 	}
-	privateKey, err := ethereumCrypto.HexToECDSA(key.PrivateKey)
+	signer := types.LatestSignerForChainID(chainID)
+	digest := signer.Hash(unsigned)
+	key, err := loadKey(ctx, o.storage, id)
 	if err != nil {
-		return nil, fmt.Errorf("decode secp256k1 private key: %w", err)
+		return nil, err
 	}
-	signed, err := types.SignTx(unsigned, types.LatestSignerForChainID(chainID), privateKey)
+	defer memzero.Slice(key.PrivateKey)
+	if key.Curve != crypto.Secp256k1 {
+		return nil, &InvalidEthereumTransactionError{message: fmt.Sprintf("Ethereum transactions require a secp256k1 key, got %q", key.Curve)}
+	}
+	signature, err := signEthereumHash(key.PrivateKey, digest.Bytes())
+	if err != nil {
+		return nil, fmt.Errorf("sign Ethereum transaction: %w", err)
+	}
+	signed, err := unsigned.WithSignature(signer, signature)
 	if err != nil {
 		return nil, fmt.Errorf("sign Ethereum transaction: %w", err)
 	}

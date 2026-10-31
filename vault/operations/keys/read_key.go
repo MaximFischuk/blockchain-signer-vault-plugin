@@ -25,7 +25,7 @@ func (o readKeyOperation) WithStorage(s logical.Storage) ReadKeyOperation {
 	return &o
 }
 
-// Execute loads key material and derives its public details.
+// Execute returns public details without retaining private material.
 func (o *readKeyOperation) Execute(ctx context.Context, id string) (*entities.PrivateKey, error) {
-	return storage.ReadPrivateKey(ctx, o.storage, id)
+	return storage.ReadKeyDetails(ctx, o.storage, id)
 }

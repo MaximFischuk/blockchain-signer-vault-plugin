@@ -1,9 +1,11 @@
 package storage
 
 import (
+	"bytes"
 	"context"
-	"crypto/ecdh"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"encoding/hex"
 	"fmt"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/hashicorp/vault/sdk/logical"
 	coreErrors "github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/errors"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/log"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/memzero"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/entities"
 )
@@ -24,6 +27,7 @@ const (
 )
 
 // SavePrivateKey stores version || curve || scalar (or Ed25519 seed).
+// The caller retains ownership of privateKey; only public details are returned.
 func SavePrivateKey(ctx context.Context, s logical.Storage, id, curve string, privateKey []byte) (*entities.PrivateKey, error) {
 	logger := log.FromContext(ctx).With("key", PrivateKeysStorageKey(id))
 	var curveID byte
@@ -42,17 +46,30 @@ func SavePrivateKey(ctx context.Context, s logical.Storage, id, curve string, pr
 	value := append([]byte{privateKeyVersion, curveID}, privateKey...)
 	key, err := decodePrivateKey(id, value)
 	if err != nil {
+		memzero.Slice(value)
 		logger.Error("invalid private key", "error", err)
 		return nil, coreErrors.StorageError("invalid private key")
 	}
 	if err := s.Put(ctx, &logical.StorageEntry{Key: PrivateKeysStorageKey(id), Value: value}); err != nil {
+		memzero.Slice(value)
 		logger.Error("failed to store entry", "error", err)
 		return nil, coreErrors.StorageError("failed to store entry")
 	}
 	return key, nil
 }
 
+// ReadPrivateKey returns a caller-owned secret buffer that must be zeroed after use.
+// StorageEntry.Value belongs to the backend and may alias persisted data.
 func ReadPrivateKey(ctx context.Context, s logical.Storage, id string) (*entities.PrivateKey, error) {
+	return readPrivateKey(ctx, s, id, true)
+}
+
+// ReadKeyDetails derives public details without returning private material.
+func ReadKeyDetails(ctx context.Context, s logical.Storage, id string) (*entities.PrivateKey, error) {
+	return readPrivateKey(ctx, s, id, false)
+}
+
+func readPrivateKey(ctx context.Context, s logical.Storage, id string, includePrivate bool) (*entities.PrivateKey, error) {
 	logger := log.FromContext(ctx).With("key", PrivateKeysStorageKey(id))
 	entry, err := s.Get(ctx, PrivateKeysStorageKey(id))
 	if err != nil {
@@ -68,6 +85,9 @@ func ReadPrivateKey(ctx context.Context, s logical.Storage, id string) (*entitie
 		logger.Error("failed to decode private key entry", "error", err)
 		return nil, coreErrors.StorageError("failed to decode private key entry")
 	}
+	if includePrivate {
+		key.PrivateKey = bytes.Clone(entry.Value[2:])
+	}
 	return key, nil
 }
 
@@ -80,28 +100,37 @@ func decodePrivateKey(id string, value []byte) (*entities.PrivateKey, error) {
 	}
 	privateKey := value[2:]
 	key := &entities.PrivateKey{
-		ID:         id,
-		PrivateKey: hex.EncodeToString(privateKey),
-		KeyType:    crypto.KeyTypeEC,
+		ID:      id,
+		KeyType: crypto.KeyTypeEC,
 	}
 	switch value[1] {
 	case secp256k1CurveID:
 		var scalar secp256k1.ModNScalar
+		defer scalar.Zero()
 		if overflow := scalar.SetByteSlice(privateKey); overflow || scalar.IsZero() {
 			return nil, fmt.Errorf("invalid secp256k1 scalar")
 		}
 		key.Curve = crypto.Secp256k1
-		key.PublicKey = hex.EncodeToString(secp256k1.PrivKeyFromBytes(privateKey).PubKey().SerializeCompressed())
+		private := secp256k1.PrivKeyFromBytes(privateKey)
+		defer private.Zero()
+		key.PublicKey = hex.EncodeToString(private.PubKey().SerializeCompressed())
 	case ed25519CurveID:
 		key.Curve = crypto.Ed25519
 		key.KeyType = crypto.KeyTypeOKP
-		key.PublicKey = hex.EncodeToString(ed25519.NewKeyFromSeed(privateKey)[ed25519.SeedSize:])
+		private := ed25519.NewKeyFromSeed(privateKey)
+		defer memzero.Slice(private)
+		key.PublicKey = hex.EncodeToString(private[ed25519.SeedSize:])
 	case p256CurveID:
-		private, err := ecdh.P256().NewPrivateKey(privateKey)
+		private, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), privateKey)
 		if err != nil {
 			return nil, fmt.Errorf("invalid P-256 scalar")
 		}
-		public := private.PublicKey().Bytes()
+		// nolint:staticcheck // Ignore staticcheck warning for memzero
+		defer memzero.Slice(private.D.Bits())
+		public, err := private.PublicKey.Bytes()
+		if err != nil {
+			return nil, fmt.Errorf("encode P-256 public key: %w", err)
+		}
 		compressed := make([]byte, 33)
 		compressed[0] = 0x02 | (public[64] & 1)
 		copy(compressed[1:], public[1:33])
