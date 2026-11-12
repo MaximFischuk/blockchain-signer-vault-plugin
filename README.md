@@ -33,16 +33,25 @@ read. Metadata and creation/update timestamps are no longer stored or exposed;
 key creation accepts only `id` and `curve`. Private key material is never
 returned through the HTTP API.
 
-Signing loads a caller-owned byte buffer only after request validation and
-hashing, and zeroes it when signing finishes, including error paths. A batch
-retains this buffer only for its signing loop. Creation and public-key reads
-return public details only; generated secret buffers and accessible signing
-key scalars are explicitly zeroed. Private material is never converted to strings.
+Creation and signing use locked memory for caller-owned private key bytes and
+release it after use, including error paths. Public-key reads derive details
+directly from the storage-owned value without making another secret buffer.
+Signing loads keys only after request validation and hashing; a batch retains
+its key only for the signing loop. Creation and public-key reads return public
+details only. Accessible cryptographic key material is explicitly zeroed.
+Private material is never converted to strings.
 
 Zeroization is best-effort: Go's runtime and cryptographic libraries can retain
 internal copies that these wipes cannot reach. Buffers owned by Vault's storage
-backend must not be overwritten because they may alias stored data. This does
-not protect against a compromised process, memory snapshots, or swap.
+backend must not be overwritten because they may alias stored data. Locked
+memory does not protect those copies from swap, or protect against a compromised
+process or memory snapshots. Memory locking must be permitted and have a
+sufficient OS/container memlock limit; operations requiring locked memory fail
+if locking fails. Linux and macOS are supported. On Linux, excluding locked
+pages from core dumps is best-effort. On macOS, using locked memory disables
+BSD core dumps for the process and future children, and the previous limits
+are not restored. If releasing locked memory fails after a key has been stored,
+creation returns an error but the key may already exist.
 
 **Breaking change:** legacy JSON key records are not supported. Back up existing
 keys through your established secure process before upgrading; this version

@@ -5,14 +5,22 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"os"
+	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/hashicorp/vault/sdk/logical"
 	coreErrors "github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/errors"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/securemem"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/operations/keys"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/operations/sign"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/storage"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 )
 
 func TestPrivateKeyBinaryRoundTrip(t *testing.T) {
@@ -57,6 +65,8 @@ func TestPrivateKeyBinaryRoundTrip(t *testing.T) {
 
 			read, err := storage.ReadPrivateKey(ctx, s, "key")
 			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, securemem.Destroy(read.PrivateKey)) })
+			require.Zero(t, uintptr(unsafe.Pointer(&read.PrivateKey[0]))%uintptr(os.Getpagesize()))
 			require.Equal(t, created.PublicKey, read.PublicKey)
 			require.Equal(t, "key", read.ID)
 			require.Equal(t, tt.curve, read.Curve)
@@ -73,12 +83,97 @@ func TestPrivateKeyBinaryRoundTrip(t *testing.T) {
 			require.Equal(t, make([]byte, 32), read.PrivateKey)
 			again, err := storage.ReadPrivateKey(ctx, s, "key")
 			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, securemem.Destroy(again.PrivateKey)) })
 			require.Equal(t, privateKey, again.PrivateKey)
 			clear(again.PrivateKey)
 			details, err := storage.ReadKeyDetails(ctx, s, "key")
 			require.NoError(t, err)
 			require.Equal(t, created, details)
 		})
+	}
+}
+
+func TestPrivateKeyOperationsFailWhenMemoryCannotBeLocked(t *testing.T) {
+	const child = "SIGNER_MEMLOCK_TEST"
+	if os.Getenv(child) != "1" {
+		if os.Geteuid() == 0 {
+			t.Skip("root may bypass memory-lock limits")
+		}
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestPrivateKeyOperationsFailWhenMemoryCannotBeLocked$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", output)
+		return
+	}
+
+	ctx := context.Background()
+	s := &logical.InmemStorage{}
+	_, err := storage.SavePrivateKey(ctx, s, "existing", crypto.Ed25519, bytes.Repeat([]byte{1}, 32))
+	require.NoError(t, err)
+	var limit unix.Rlimit
+	require.NoError(t, unix.Getrlimit(unix.RLIMIT_MEMLOCK, &limit))
+	limit.Cur = 0
+	require.NoError(t, unix.Setrlimit(unix.RLIMIT_MEMLOCK, &limit))
+
+	key, err := storage.ReadPrivateKey(ctx, s, "existing")
+	require.ErrorContains(t, err, "failed to lock private key memory")
+	require.Nil(t, key)
+	key, err = storage.ReadKeyDetails(ctx, s, "existing")
+	require.NoError(t, err)
+	require.NotNil(t, key)
+	require.Nil(t, key.PrivateKey)
+	_, err = sign.NewSignHashOperation().WithStorage(s).Execute(ctx, "existing", "00", sign.MessageEncodingHex)
+	require.ErrorContains(t, err, "failed to lock private key memory")
+	key, err = keys.NewCreateKeyOperation().WithStorage(s).Execute(ctx, "new", crypto.Ed25519)
+	require.ErrorContains(t, err, "lock private key memory")
+	require.Nil(t, key)
+	entry, err := s.Get(ctx, storage.PrivateKeysStorageKey("new"))
+	require.NoError(t, err)
+	require.Nil(t, entry)
+}
+
+func TestPrivateKeyOperationsReleaseLockedMemory(t *testing.T) {
+	const child = "SIGNER_MEMLOCK_RELEASE_TEST"
+	if os.Getenv(child) != "1" {
+		if runtime.GOOS != "linux" {
+			t.Skip("single-page memory-lock limits are not reliable on this OS")
+		}
+		if os.Geteuid() == 0 {
+			t.Skip("root may bypass memory-lock limits")
+		}
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestPrivateKeyOperationsReleaseLockedMemory$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", output)
+		return
+	}
+
+	var limit unix.Rlimit
+	require.NoError(t, unix.Getrlimit(unix.RLIMIT_MEMLOCK, &limit))
+	if limit.Max < uint64(os.Getpagesize()) {
+		t.Skip("memory-lock limit is below one page")
+	}
+	limit.Cur = uint64(os.Getpagesize())
+	require.NoError(t, unix.Setrlimit(unix.RLIMIT_MEMLOCK, &limit))
+
+	ctx := context.Background()
+	s := &logical.InmemStorage{}
+	for _, curve := range []string{crypto.Secp256k1, crypto.Ed25519, crypto.P256} {
+		_, err := keys.NewCreateKeyOperation().WithStorage(s).Execute(ctx, curve, curve)
+		require.NoError(t, err)
+		for range 3 {
+			_, err = storage.ReadKeyDetails(ctx, s, curve)
+			require.NoError(t, err)
+			_, err = sign.NewSignHashOperation().WithStorage(s).Execute(ctx, curve, "00", sign.MessageEncodingHex)
+			require.NoError(t, err)
+			if curve != crypto.Secp256k1 {
+				_, err = sign.NewSignEthereumTransactionOperation().WithStorage(s).Execute(ctx, curve, sign.EthereumTransaction{
+					Type: sign.EthereumLegacyTransaction, ChainID: "0x1", Nonce: "0x0",
+					GasLimit: "0x5208", GasPrice: "0x1",
+				})
+				require.Error(t, err)
+			}
+		}
 	}
 }
 
@@ -117,6 +212,10 @@ func TestReadPrivateKeyRejectsInvalidRecords(t *testing.T) {
 			key, err := storage.ReadPrivateKey(ctx, s, "bad-key")
 			require.Nil(t, key)
 			var storageErr *coreErrors.Error
+			require.ErrorAs(t, err, &storageErr)
+			require.EqualValues(t, coreErrors.StorageErrorCode, storageErr.Code)
+			details, err := storage.ReadKeyDetails(ctx, s, "bad-key")
+			require.Nil(t, details)
 			require.ErrorAs(t, err, &storageErr)
 			require.EqualValues(t, coreErrors.StorageErrorCode, storageErr.Code)
 			entry, err := s.Get(ctx, storage.PrivateKeysStorageKey("bad-key"))

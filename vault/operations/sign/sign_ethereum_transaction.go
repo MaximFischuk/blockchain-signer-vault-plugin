@@ -7,7 +7,6 @@ import (
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/hashicorp/vault/sdk/logical"
-	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/memzero"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 )
 
@@ -109,7 +108,7 @@ func (o *signEthereumTransactionOperation) Execute(ctx context.Context, id strin
 	if err != nil {
 		return nil, err
 	}
-	defer memzero.Slice(key.PrivateKey)
+	defer destroyKey(key.PrivateKey, &err)
 	if key.Curve != crypto.Secp256k1 {
 		return nil, &InvalidEthereumTransactionError{message: fmt.Sprintf("Ethereum transactions require a secp256k1 key, got %q", key.Curve)}
 	}

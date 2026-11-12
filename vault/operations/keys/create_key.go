@@ -3,14 +3,16 @@ package keys
 import (
 	"context"
 	"crypto/ecdsa"
-	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"fmt"
+	"io"
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/hashicorp/vault/sdk/logical"
 	coreErrors "github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/errors"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/memzero"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/securemem"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/entities"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/storage"
@@ -29,7 +31,7 @@ func (o createKeyOperation) WithStorage(storage logical.Storage) CreateKeyOperat
 	return &o
 }
 
-func (o *createKeyOperation) Execute(ctx context.Context, id, curve string) (*entities.PrivateKey, error) {
+func (o *createKeyOperation) Execute(ctx context.Context, id, curve string) (result *entities.PrivateKey, err error) {
 	exists, err := storage.Exists(ctx, o.storage, storage.PrivateKeysStorageKey(id))
 	if err != nil {
 		return nil, err
@@ -38,7 +40,27 @@ func (o *createKeyOperation) Execute(ctx context.Context, id, curve string) (*en
 		return nil, coreErrors.AlreadyExistsError(id)
 	}
 
-	var privateKey []byte
+	switch curve {
+	case crypto.Secp256k1, crypto.Ed25519, crypto.P256:
+	default:
+		return nil, crypto.UnsupportedCurveError(curve)
+	}
+
+	privateKey, err := securemem.LockMemory(32)
+	if err != nil {
+		return nil, fmt.Errorf("lock private key memory: %w", err)
+	}
+	defer func() {
+		if destroyErr := securemem.Destroy(privateKey); destroyErr != nil {
+			result = nil
+			if err != nil {
+				err = fmt.Errorf("destroy private key memory: %w (operation error: %v)", destroyErr, err)
+			} else {
+				err = fmt.Errorf("destroy private key memory: %w", destroyErr)
+			}
+		}
+	}()
+
 	switch curve {
 	case crypto.Secp256k1:
 		key, err := secp256k1.GeneratePrivateKey()
@@ -46,29 +68,26 @@ func (o *createKeyOperation) Execute(ctx context.Context, id, curve string) (*en
 			return nil, err
 		}
 		defer key.Zero()
-		privateKey = key.Serialize()
+		serialized := key.Serialize()
+		copy(privateKey, serialized)
+		memzero.ZeroPrivateKey(serialized)
 	case crypto.Ed25519:
-		_, key, err := ed25519.GenerateKey(rand.Reader)
-		if err != nil {
+		if _, err := io.ReadFull(rand.Reader, privateKey); err != nil {
 			return nil, err
 		}
-		defer memzero.Slice(key)
-		privateKey = key.Seed()
 	case crypto.P256:
 		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 		if err != nil {
 			return nil, err
 		}
-		// nolint:staticcheck // Ignore staticcheck warning for memzero
-		defer memzero.Slice(key.D.Bits())
-		privateKey, err = key.Bytes()
+		defer memzero.ZeroPrivateKey(key)
+		serialized, err := key.Bytes()
 		if err != nil {
 			return nil, err
 		}
-	default:
-		return nil, crypto.UnsupportedCurveError(curve)
+		copy(privateKey, serialized)
+		memzero.ZeroPrivateKey(serialized)
 	}
 
-	defer memzero.Slice(privateKey)
 	return storage.SavePrivateKey(ctx, o.storage, id, curve, privateKey)
 }

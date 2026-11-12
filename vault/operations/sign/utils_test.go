@@ -2,10 +2,24 @@ package sign
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/securemem"
 	"github.com/stretchr/testify/require"
 )
+
+func TestDestroyKeyReportsFailure(t *testing.T) {
+	buffer, err := securemem.LockMemory(32)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, securemem.Destroy(buffer)) })
+
+	err = UnsupportedCurveForSigningError("test")
+	destroyKey(buffer[1:], &err)
+	require.ErrorContains(t, err, "destroy private key memory")
+	require.ErrorContains(t, err, `curve "test" does not support signing`)
+	require.False(t, errors.As(err, new(UnsupportedCurveForSigningError)))
+}
 
 func TestSignEthereumHashClearsPrivateKey(t *testing.T) {
 	for _, tt := range []struct {

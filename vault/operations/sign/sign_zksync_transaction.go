@@ -12,7 +12,6 @@ import (
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	ethereumCrypto "github.com/ethereum/go-ethereum/crypto"
 	"github.com/hashicorp/vault/sdk/logical"
-	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/memzero"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 )
 
@@ -71,7 +70,7 @@ func (o *signZkSyncTransactionOperation) Execute(ctx context.Context, id string,
 	if err != nil {
 		return "", err
 	}
-	defer memzero.Slice(key.PrivateKey)
+	defer destroyKey(key.PrivateKey, &err)
 	if key.Curve != crypto.Secp256k1 {
 		return "", &InvalidZkSyncTransactionError{message: fmt.Sprintf("zkSync EIP-712 transactions require a secp256k1 key, got %q", key.Curve)}
 	}

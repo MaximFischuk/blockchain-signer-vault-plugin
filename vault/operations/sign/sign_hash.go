@@ -8,7 +8,6 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/vault/sdk/logical"
-	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/memzero"
 	"github.com/mr-tron/base58"
 )
 
@@ -76,7 +75,7 @@ func (o *signHashOperation) Execute(ctx context.Context, id, hash string, encodi
 	if err != nil {
 		return "", err
 	}
-	defer memzero.Slice(key.PrivateKey)
+	defer destroyKey(key.PrivateKey, &err)
 
 	return signHash(key, hashBytes)
 }
@@ -163,7 +162,7 @@ func (o *signMessageOperation) Execute(ctx context.Context, id, message string, 
 	if err != nil {
 		return "", err
 	}
-	defer memzero.Slice(key.PrivateKey)
+	defer destroyKey(key.PrivateKey, &err)
 
 	return signHash(key, digest)
 }
@@ -202,7 +201,7 @@ func (o *signBatchHashesOperation) Execute(ctx context.Context, id string, hashe
 	if err != nil {
 		return nil, err
 	}
-	defer memzero.Slice(key.PrivateKey)
+	defer destroyKey(key.PrivateKey, &err)
 
 	signatures := make([]string, len(hashes))
 	for i, hashBytes := range decoded {

@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -14,6 +13,7 @@ import (
 	coreErrors "github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/errors"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/log"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/memzero"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/securemem"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/entities"
 )
@@ -58,7 +58,8 @@ func SavePrivateKey(ctx context.Context, s logical.Storage, id, curve string, pr
 	return key, nil
 }
 
-// ReadPrivateKey returns a caller-owned secret buffer that must be zeroed after use.
+// ReadPrivateKey returns a locked, caller-owned secret buffer. The caller must
+// release the entire original slice with securemem.Destroy after use.
 // StorageEntry.Value belongs to the backend and may alias persisted data.
 func ReadPrivateKey(ctx context.Context, s logical.Storage, id string) (*entities.PrivateKey, error) {
 	return readPrivateKey(ctx, s, id, true)
@@ -86,7 +87,13 @@ func readPrivateKey(ctx context.Context, s logical.Storage, id string, includePr
 		return nil, coreErrors.StorageError("failed to decode private key entry")
 	}
 	if includePrivate {
-		key.PrivateKey = bytes.Clone(entry.Value[2:])
+		privateKey, err := securemem.LockMemory(len(entry.Value) - 2)
+		if err != nil {
+			logger.Error("failed to lock private key memory", "error", err)
+			return nil, coreErrors.StorageError("failed to lock private key memory")
+		}
+		copy(privateKey, entry.Value[2:])
+		key.PrivateKey = privateKey
 	}
 	return key, nil
 }
@@ -118,15 +125,14 @@ func decodePrivateKey(id string, value []byte) (*entities.PrivateKey, error) {
 		key.Curve = crypto.Ed25519
 		key.KeyType = crypto.KeyTypeOKP
 		private := ed25519.NewKeyFromSeed(privateKey)
-		defer memzero.Slice(private)
+		defer memzero.ZeroPrivateKey(private)
 		key.PublicKey = hex.EncodeToString(private[ed25519.SeedSize:])
 	case p256CurveID:
 		private, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), privateKey)
 		if err != nil {
 			return nil, fmt.Errorf("invalid P-256 scalar")
 		}
-		// nolint:staticcheck // Ignore staticcheck warning for memzero
-		defer memzero.Slice(private.D.Bits())
+		defer memzero.ZeroPrivateKey(private)
 		public, err := private.PublicKey.Bytes()
 		if err != nil {
 			return nil, fmt.Errorf("encode P-256 public key: %w", err)
