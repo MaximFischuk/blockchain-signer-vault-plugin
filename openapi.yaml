@@ -8,6 +8,34 @@ servers:
 security:
   - VaultToken: []
 paths:
+  /v1/signer/wallets/{id}/derive:
+    parameters:
+      - $ref: '#/components/parameters/KeyID'
+    post:
+      tags: [Wallets]
+      summary: Derive a wallet from a key
+      description: Not implemented. No key lookup, wallet derivation, or storage is performed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [derivation_path]
+              properties:
+                derivation_path:
+                  type: string
+                  minLength: 1
+                  example: "m/44'/60'/0'/0/0"
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          description: Wallet derivation is not implemented.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VaultErrorResponse'
   /v1/signer/keys:
     post:
       tags: [Keys]

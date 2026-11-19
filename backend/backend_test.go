@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/vault/sdk/logical"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/service"
+	walletOps "github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/operations/wallets"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,33 @@ func TestBackendFactory(t *testing.T) {
 
 	assert.NoError(t, err)
 	assert.NotEmpty(t, backend)
+}
+
+func TestBackendWalletDerivationIsNotImplemented(t *testing.T) {
+	ctx := context.Background()
+	s := &logical.InmemStorage{}
+	b, err := Factory(ctx, &logical.BackendConfig{StorageView: s})
+	require.NoError(t, err)
+	defer b.Cleanup(ctx)
+	require.Contains(t, b.SpecialPaths().SealWrapStorage, "wallets/")
+
+	request := &logical.Request{
+		Operation: logical.UpdateOperation, Path: "wallets/key/derive", Storage: s,
+		Data: map[string]any{service.DerivationPathLabel: "m/44'/60'/0'/0/0"},
+	}
+	resp, err := b.HandleRequest(ctx, request)
+	require.Nil(t, resp)
+	require.ErrorIs(t, err, walletOps.ErrDerivationNotImplemented)
+
+	request.Data = nil
+	resp, err = b.HandleRequest(ctx, request)
+	require.NoError(t, err)
+	require.True(t, resp.IsError())
+	require.Contains(t, resp.Error().Error(), service.DerivationPathLabel)
+
+	entries, err := s.List(ctx, "")
+	require.NoError(t, err)
+	require.Empty(t, entries)
 }
 
 func TestBackendCompactKeys(t *testing.T) {

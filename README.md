@@ -15,6 +15,12 @@ Project inspired by [ConsenSys quorum-hashicorp-vault-plugin](https://github.com
 
 Ethereum signing requires a `secp256k1` key. Key generation also supports `ed25519` and `p256` for generic signing.
 
+## Wallets
+
+`POST /v1/signer/wallets/{id}/derive` accepts a key ID and a `derivation_path`
+request field. Derivation is not implemented: valid requests return an error,
+without deriving or storing a wallet. Key existence is not checked yet.
+
 ## Key storage
 
 Keys use a 34-byte binary value in Vault's seal-wrapped storage:

@@ -5,6 +5,9 @@ import "github.com/hashicorp/vault/sdk/framework"
 const (
 	PrivateKeyLabel           = "private_key"
 	IDLabel                   = "id"
+	KeyIDLabel                = "key_id"
+	ChainLabel                = "chain"
+	DerivationPathLabel       = "derivation_path"
 	DataLabel                 = "data"
 	NonceLabel                = "nonce"
 	ToLabel                   = "to"
@@ -58,6 +61,12 @@ const (
 var IDFieldSchema = &framework.FieldSchema{
 	Type:        framework.TypeString,
 	Description: "ID of the key pair",
+	Required:    true,
+}
+
+var DerivationPathFieldSchema = &framework.FieldSchema{
+	Type:        framework.TypeString,
+	Description: "Derivation path for the wallet",
 	Required:    true,
 }
 

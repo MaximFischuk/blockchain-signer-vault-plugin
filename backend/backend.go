@@ -6,6 +6,7 @@ import (
 	"github.com/hashicorp/vault/sdk/framework"
 	"github.com/hashicorp/vault/sdk/logical"
 	privatekeys "github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/service/keys"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/service/wallets"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/version"
 )
 
@@ -27,6 +28,7 @@ func Backend(c *logical.BackendConfig) *backend {
 	var b backend
 
 	keysController := privatekeys.NewController(c.Logger)
+	walletsController := wallets.NewController(c.Logger)
 
 	b.Backend = &framework.Backend{
 		Help:        "Blockchain Signer Vault Plugin",
@@ -41,6 +43,7 @@ func Backend(c *logical.BackendConfig) *backend {
 		},
 		Paths: framework.PathAppend(
 			keysController.Paths(),
+			walletsController.Paths(),
 		),
 		RunningVersion: "v" + version.Version,
 	}
