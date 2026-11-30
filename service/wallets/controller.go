@@ -31,13 +31,13 @@ func (c *controller) Paths() []*framework.Path {
 	return []*framework.Path{{
 		Pattern:         "wallets/" + framework.GenericNameRegex(service.IDLabel) + "/derive",
 		HelpSynopsis:    "Derive a wallet from a key",
-		HelpDescription: "Wallet derivation is not implemented yet.",
+		HelpDescription: "Derive public key details at an index in the internal path using the source key's curve without storing the derived key.",
 		Operations: map[logical.Operation]framework.OperationHandler{
 			logical.UpdateOperation: c.NewDeriveOperation(),
 		},
 		Fields: map[string]*framework.FieldSchema{
-			service.IDLabel:             service.IDFieldSchema,
-			service.DerivationPathLabel: service.DerivationPathFieldSchema,
+			service.IDLabel:              service.IDFieldSchema,
+			service.DerivationIndexLabel: service.DerivationIndexFieldSchema,
 		},
 	}}
 }

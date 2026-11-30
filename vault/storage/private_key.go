@@ -105,29 +105,46 @@ func decodePrivateKey(id string, value []byte) (*entities.PrivateKey, error) {
 	if value[0] != privateKeyVersion {
 		return nil, fmt.Errorf("unsupported private key version: %d", value[0])
 	}
-	privateKey := value[2:]
-	key := &entities.PrivateKey{
-		ID:      id,
-		KeyType: crypto.KeyTypeEC,
-	}
+	var curve string
 	switch value[1] {
 	case secp256k1CurveID:
+		curve = crypto.Secp256k1
+	case ed25519CurveID:
+		curve = crypto.Ed25519
+	case p256CurveID:
+		curve = crypto.P256
+	default:
+		return nil, fmt.Errorf("unsupported private key curve: %d", value[1])
+	}
+	return PublicKeyDetails(id, curve, value[2:])
+}
+
+// PublicKeyDetails derives public details from caller-owned private key bytes.
+func PublicKeyDetails(id, curve string, privateKey []byte) (*entities.PrivateKey, error) {
+	if len(privateKey) != 32 {
+		return nil, fmt.Errorf("invalid private key length: %d", len(privateKey))
+	}
+	key := &entities.PrivateKey{
+		ID:      id,
+		Curve:   curve,
+		KeyType: crypto.KeyTypeEC,
+	}
+	switch curve {
+	case crypto.Secp256k1:
 		var scalar secp256k1.ModNScalar
 		defer scalar.Zero()
 		if overflow := scalar.SetByteSlice(privateKey); overflow || scalar.IsZero() {
 			return nil, fmt.Errorf("invalid secp256k1 scalar")
 		}
-		key.Curve = crypto.Secp256k1
 		private := secp256k1.PrivKeyFromBytes(privateKey)
 		defer private.Zero()
 		key.PublicKey = hex.EncodeToString(private.PubKey().SerializeCompressed())
-	case ed25519CurveID:
-		key.Curve = crypto.Ed25519
+	case crypto.Ed25519:
 		key.KeyType = crypto.KeyTypeOKP
 		private := ed25519.NewKeyFromSeed(privateKey)
 		defer memzero.ZeroPrivateKey(private)
 		key.PublicKey = hex.EncodeToString(private[ed25519.SeedSize:])
-	case p256CurveID:
+	case crypto.P256:
 		private, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), privateKey)
 		if err != nil {
 			return nil, fmt.Errorf("invalid P-256 scalar")
@@ -140,10 +157,9 @@ func decodePrivateKey(id string, value []byte) (*entities.PrivateKey, error) {
 		compressed := make([]byte, 33)
 		compressed[0] = 0x02 | (public[64] & 1)
 		copy(compressed[1:], public[1:33])
-		key.Curve = crypto.P256
 		key.PublicKey = hex.EncodeToString(compressed)
 	default:
-		return nil, fmt.Errorf("unsupported private key curve: %d", value[1])
+		return nil, crypto.UnsupportedCurveError(curve)
 	}
 	return key, nil
 }

@@ -17,9 +17,29 @@ Ethereum signing requires a `secp256k1` key. Key generation also supports `ed255
 
 ## Wallets
 
-`POST /v1/signer/wallets/{id}/derive` accepts a key ID and a `derivation_path`
-request field. Derivation is not implemented: valid requests return an error,
-without deriving or storing a wallet. Key existence is not checked yet.
+`POST /v1/signer/wallets/{id}/derive` derives public key details from an existing
+source key. Supply `index`, an integer from 0 to 2147483647. The internal path
+is `m/44'/0'/0'/0'/{index}'`; only the final hardened child index varies.
+The source key's curve (`secp256k1`, `ed25519`, or `p256`) determines derivation.
+
+```json
+{"index":0}
+```
+
+This internal path is application-specific, not a blockchain or hardware-wallet
+recommendation. Custom paths, root derivation, and chain/preset selection are
+not exposed by the API. Replace the former `derivation_path` request with `index`.
+
+The source key's 32 private bytes are used as the SLIP-0010 seed, not as the
+master scalar. The derived master and chain code are held temporarily in locked
+memory and erased after use. This does **not** reproduce wallets created from a
+mnemonic or from the source key interpreted as a BIP-32 master key.
+
+The response contains the source `key_id`, `curve`, resolved
+`derivation_path`, and `public_key` in hex (compressed SEC1 for secp256k1,
+compressed SEC1 for p256, raw 32-byte public key for ed25519). No derived key or wallet metadata is
+stored. Existing signing endpoints use the source key, not the derived key;
+signing with the derived key is not currently supported.
 
 ## Key storage
 

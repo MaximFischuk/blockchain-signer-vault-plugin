@@ -14,28 +14,48 @@ paths:
     post:
       tags: [Wallets]
       summary: Derive a wallet from a key
-      description: Not implemented. No key lookup, wallet derivation, or storage is performed.
+      description: Uses source private key bytes as an SLIP-0010 seed and the source key's curve. Returns public key details without storing the derived key.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [derivation_path]
+              required: [index]
               properties:
-                derivation_path:
-                  type: string
-                  minLength: 1
-                  example: "m/44'/60'/0'/0/0"
+                index:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+                  description: Final hardened child index in the internal path m/44'/0'/0'/0'/{index}'.
+                  example: 0
       responses:
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '500':
-          description: Wallet derivation is not implemented.
+        '200':
+          description: Derived public key details.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VaultErrorResponse'
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [key_id, curve, public_key, derivation_path]
+                    properties:
+                      key_id:
+                        type: string
+                      curve:
+                        type: string
+                      public_key:
+                        type: string
+                        description: Hex-encoded compressed SEC1 secp256k1 or p256, or raw ed25519 public key.
+                      derivation_path:
+                        type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /v1/signer/keys:
     post:
       tags: [Keys]

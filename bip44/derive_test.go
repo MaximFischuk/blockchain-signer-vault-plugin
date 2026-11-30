@@ -3,7 +3,6 @@ package bip44
 import (
 	"crypto/sha512"
 	"encoding/hex"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -42,6 +41,16 @@ func TestSLIP10Vectors(t *testing.T) {
 			require.Equal(t, make([]byte, childDataSize+sha512.Size), got.memory[extendedKeySize:], "derivation scratch was not erased")
 		})
 	}
+}
+
+func TestNewMasterSLIP10Vector(t *testing.T) {
+	seed, err := hex.DecodeString("000102030405060708090a0b0c0d0e0f")
+	require.NoError(t, err)
+	master, err := NewMaster(crypto.Secp256k1, seed)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, master.Destroy()) })
+	require.Equal(t, "e8f32e723decf4051aefac8e2c93c9c5b214313817cdb01a1494b917c8436b35", hex.EncodeToString(master.PrivateKey()))
+	require.Equal(t, "873dff81c02f525623fd1fe5167eac3a55a049de3d314bb42ee227ffed37d508", hex.EncodeToString(master.ChainCode()))
 }
 
 func TestParsePath(t *testing.T) {
@@ -147,23 +156,10 @@ func TestDeriveRootOwnsItsMemory(t *testing.T) {
 // newMaster generates a master key for the published test vectors.
 func newMaster(t *testing.T, curve string, seed []byte) (*ExtendedPrivateKey, error) {
 	t.Helper()
-	c, err := lookupCurve(curve)
-	if err != nil {
-		return nil, err
-	}
-	if len(seed) < 16 || len(seed) > 64 {
-		return nil, errors.New("seed must be 16 to 64 bytes")
-	}
-	key, err := lockExtendedKey(0)
+	key, err := NewMaster(curve, seed)
 	if err != nil {
 		return nil, err
 	}
 	t.Cleanup(func() { require.NoError(t, key.Destroy()) })
-	for {
-		digest(key.memory, []byte(c.seedLabel), seed)
-		if c.valid(key.PrivateKey()) {
-			return key, nil
-		}
-		seed = key.memory
-	}
+	return key, nil
 }

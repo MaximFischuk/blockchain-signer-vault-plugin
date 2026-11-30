@@ -32,6 +32,13 @@ X-Vault-Token: {{vault_dev_token}}
 GET {{vault_address}}/v1/signer/keys/secp256k1
 X-Vault-Token: {{vault_dev_token}}
 
+### Derive public key at index zero (create the source first)
+POST {{vault_address}}/v1/signer/wallets/secp256k1/derive
+Content-Type: application/json
+X-Vault-Token: {{vault_dev_token}}
+
+{"index":0}
+
 ### Sign hash
 POST {{vault_address}}/v1/signer/keys/secp256k1/sign/hash
 Content-Type: application/json

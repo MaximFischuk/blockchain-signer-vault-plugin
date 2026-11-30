@@ -5,6 +5,7 @@ import "fmt"
 const (
 	MissingFieldFormat = "missing required field: %s"
 	MissingFieldCode   = 1001
+	InvalidInputCode   = 1002
 
 	StorageErrorCode         = 2001
 	StorageEntryNotFoundCode = 2002
@@ -22,12 +23,16 @@ func (e *Error) GetCode() uint64 {
 	return e.Code
 }
 
-func (e Error) Error() string {
+func (e *Error) Error() string {
 	return e.Message
 }
 
 func MissingFieldError(fieldName string) *Error {
 	return &Error{fmt.Sprintf(MissingFieldFormat, fieldName), MissingFieldCode}
+}
+
+func InvalidInputError(message string) *Error {
+	return &Error{message, InvalidInputCode}
 }
 
 func StorageError(message string) *Error {

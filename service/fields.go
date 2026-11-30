@@ -6,8 +6,8 @@ const (
 	PrivateKeyLabel           = "private_key"
 	IDLabel                   = "id"
 	KeyIDLabel                = "key_id"
-	ChainLabel                = "chain"
 	DerivationPathLabel       = "derivation_path"
+	DerivationIndexLabel      = "index"
 	DataLabel                 = "data"
 	NonceLabel                = "nonce"
 	ToLabel                   = "to"
@@ -64,9 +64,9 @@ var IDFieldSchema = &framework.FieldSchema{
 	Required:    true,
 }
 
-var DerivationPathFieldSchema = &framework.FieldSchema{
-	Type:        framework.TypeString,
-	Description: "Derivation path for the wallet",
+var DerivationIndexFieldSchema = &framework.FieldSchema{
+	Type:        framework.TypeInt,
+	Description: "Zero-based final hardened child index in the internal derivation path; integer from 0 to 2147483647",
 	Required:    true,
 }
 

@@ -81,6 +81,29 @@ type curveSpec struct {
 	publicKey func([]byte) []byte
 }
 
+// NewMaster derives an SLIP-0010 master from 16 to 64 bytes of seed.
+// The caller owns seed and must destroy the returned key.
+func NewMaster(curve string, seed []byte) (*ExtendedPrivateKey, error) {
+	c, err := lookupCurve(curve)
+	if err != nil {
+		return nil, err
+	}
+	if len(seed) < 16 || len(seed) > 64 {
+		return nil, errors.New("seed must be 16 to 64 bytes")
+	}
+	key, err := lockExtendedKey(0)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		digest(key.memory, []byte(c.seedLabel), seed)
+		if c.valid(key.PrivateKey()) {
+			return key, nil
+		}
+		seed = key.memory
+	}
+}
+
 // Derive follows path without modifying master. Curve must match master.
 // The result owns a separate locked mapping, even for the root path.
 // Call Destroy on the result. Crypto-library internal copies are not covered

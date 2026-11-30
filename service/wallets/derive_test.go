@@ -7,6 +7,7 @@ import (
 
 	"github.com/hashicorp/vault/sdk/framework"
 	"github.com/hashicorp/vault/sdk/logical"
+	coreErrors "github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/errors"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/service"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/entities"
 	operations "github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/operations/wallets"
@@ -16,7 +17,7 @@ import (
 type testDeriveWallet struct {
 	storage logical.Storage
 	id      string
-	path    string
+	index   uint32
 	result  *entities.Wallet
 	err     error
 }
@@ -26,61 +27,68 @@ func (o *testDeriveWallet) WithStorage(storage logical.Storage) operations.Deriv
 	return o
 }
 
-func (o *testDeriveWallet) Execute(_ context.Context, id, path string) (*entities.Wallet, error) {
-	o.id, o.path = id, path
+func (o *testDeriveWallet) Execute(_ context.Context, id string, index uint32) (*entities.Wallet, error) {
+	o.id, o.index = id, index
 	return o.result, o.err
 }
 
 func TestDeriveHandler(t *testing.T) {
-	storage := &logical.InmemStorage{}
+	store := &logical.InmemStorage{}
 	op := &testDeriveWallet{result: &entities.Wallet{
-		ID: "wallet", KeyID: "key", Chain: "ethereum", Address: "address",
+		KeyID: "key", Curve: "secp256k1", PublicKey: "public", DerivationPath: "m/44'/0'/0'/0'/0'",
 	}}
 	c := NewController(nil)
 	c.operations = &walletOperations{deriveWallet: op}
-	path := c.Paths()[0]
+	schema := c.Paths()[0].Fields
 	handle := c.NewDeriveOperation().Callback
 
-	data := &framework.FieldData{Schema: path.Fields, Raw: map[string]any{
-		service.IDLabel: "key", service.DerivationPathLabel: "m/0",
+	data := &framework.FieldData{Schema: schema, Raw: map[string]any{
+		service.IDLabel: "key", service.DerivationIndexLabel: 0,
 	}}
-	resp, err := handle(context.Background(), &logical.Request{Storage: storage}, data)
+	resp, err := handle(context.Background(), &logical.Request{Storage: store}, data)
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{
-		service.IDLabel: "wallet", service.KeyIDLabel: "key",
-		service.ChainLabel: "ethereum", service.AddressLabel: "address",
+		service.KeyIDLabel: "key", service.CurveLabel: "secp256k1",
+		service.PublicKeyLabel: "public", service.DerivationPathLabel: op.result.DerivationPath,
 	}, resp.Data)
-	require.Same(t, storage, op.storage)
+	require.Same(t, store, op.storage)
 	require.Equal(t, "key", op.id)
-	require.Equal(t, "m/0", op.path)
+	require.Zero(t, op.index)
 
-	for _, field := range []string{service.IDLabel, service.DerivationPathLabel} {
-		t.Run("missing "+field, func(t *testing.T) {
-			raw := map[string]any{service.IDLabel: "key", service.DerivationPathLabel: "m/0"}
-			delete(raw, field)
-			op.id = ""
-			resp, err := handle(context.Background(), &logical.Request{Storage: storage}, &framework.FieldData{
-				Schema: path.Fields, Raw: raw,
-			})
-			require.NoError(t, err)
-			require.True(t, resp.IsError())
-			require.Contains(t, resp.Error().Error(), field)
-			require.Empty(t, op.id)
-		})
+	data.Raw[service.DerivationIndexLabel] = 2147483647
+	_, err = handle(context.Background(), &logical.Request{Storage: store}, data)
+	require.NoError(t, err)
+	require.Equal(t, uint32(2147483647), op.index)
+
+	for _, raw := range []map[string]any{
+		{service.IDLabel: "key"},
+		{service.DerivationIndexLabel: 0},
+		{service.IDLabel: "key", service.DerivationIndexLabel: -1},
+		{service.IDLabel: "key", service.DerivationIndexLabel: 2147483648},
+		{service.IDLabel: "key", service.DerivationIndexLabel: 1.5},
+		{service.IDLabel: "key", service.DerivationIndexLabel: true},
+		{service.IDLabel: "key", service.DerivationIndexLabel: nil},
+		{service.IDLabel: "key", service.DerivationPathLabel: "m/0'"},
+	} {
+		op.id = ""
+		resp, err := handle(context.Background(), &logical.Request{Storage: store}, &framework.FieldData{Schema: schema, Raw: raw})
+		require.NoError(t, err)
+		require.True(t, resp.IsError(), "%v", raw)
+		require.Empty(t, op.id)
 	}
 
-	t.Run("operation error", func(t *testing.T) {
-		op.err = errors.New("operation failed")
-		resp, err := handle(context.Background(), &logical.Request{Storage: storage}, data)
-		require.Nil(t, resp)
-		require.ErrorIs(t, err, op.err)
-	})
+	op.err = errors.New("operation failed")
+	resp, err = handle(context.Background(), &logical.Request{Storage: store}, data)
+	require.Nil(t, resp)
+	require.ErrorIs(t, err, op.err)
 
-	t.Run("missing operation result", func(t *testing.T) {
-		op.err = nil
-		op.result = nil
-		resp, err := handle(context.Background(), &logical.Request{Storage: storage}, data)
-		require.Nil(t, resp)
-		require.EqualError(t, err, "wallet derivation returned no wallet")
-	})
+	op.err = coreErrors.InvalidInputError("invalid path")
+	resp, err = handle(context.Background(), &logical.Request{Storage: store}, data)
+	require.NoError(t, err)
+	require.True(t, resp.IsError())
+
+	op.err = coreErrors.EntryNotFoundError("missing key")
+	resp, err = handle(context.Background(), &logical.Request{Storage: store}, data)
+	require.NoError(t, err)
+	require.Nil(t, resp)
 }

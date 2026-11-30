@@ -12,6 +12,6 @@ type Wallets interface {
 }
 
 type DeriveWallet interface {
-	Execute(ctx context.Context, id, derivationPath string) (*entities.Wallet, error)
+	Execute(ctx context.Context, id string, index uint32) (*entities.Wallet, error)
 	WithStorage(storage logical.Storage) DeriveWallet
 }

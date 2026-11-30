@@ -1,8 +1,8 @@
 package entities
 
 type Wallet struct {
-	ID      string `json:"id"`
-	KeyID   string `json:"key_id"`
-	Chain   string `json:"chain"`
-	Address string `json:"address"`
+	KeyID          string `json:"key_id"`
+	Curve          string `json:"curve"`
+	PublicKey      string `json:"public_key"`
+	DerivationPath string `json:"derivation_path"`
 }
