@@ -17,7 +17,7 @@ import (
 func TestSignZkSyncTransactionOperation(t *testing.T) {
 	ctx := context.Background()
 	storage := logical.Storage(&logical.InmemStorage{})
-	privateKeyHex := seedSecp256k1Key(t, ctx, storage, "key1")
+	publicKeyHex := seedSecp256k1Key(t, ctx, storage, "key1")
 	transaction := validZkSyncEIP712Transaction()
 
 	signature, err := sign.NewSignZkSyncTransactionOperation().WithStorage(storage).Execute(ctx, "key1", transaction)
@@ -29,9 +29,9 @@ func TestSignZkSyncTransactionOperation(t *testing.T) {
 	publicKey, err := ethereumCrypto.SigToPub(expectedZkSyncEIP712Digest(t, transaction).Bytes(), signatureBytes)
 	require.NoError(t, err)
 
-	privateKey, err := ethereumCrypto.HexToECDSA(privateKeyHex)
+	expectedPublicKey, err := ethereumCrypto.DecompressPubkey(common.FromHex(publicKeyHex))
 	require.NoError(t, err)
-	assert.Equal(t, ethereumCrypto.PubkeyToAddress(privateKey.PublicKey), ethereumCrypto.PubkeyToAddress(*publicKey))
+	assert.Equal(t, ethereumCrypto.PubkeyToAddress(*expectedPublicKey), ethereumCrypto.PubkeyToAddress(*publicKey))
 }
 
 func TestSignZkSyncTransactionOperation_KeyNotFound(t *testing.T) {

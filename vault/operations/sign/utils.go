@@ -10,7 +10,6 @@ import (
 	"crypto/sha3"
 	"crypto/sha512"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"math/big"
 	"strings"
@@ -20,8 +19,10 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core/types"
+	ethereumCrypto "github.com/ethereum/go-ethereum/crypto"
 	"github.com/hashicorp/vault/sdk/logical"
-	coreErrors "github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/errors"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/memzero"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/securemem"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/entities"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/storage"
@@ -101,15 +102,17 @@ func parseEthereumData(value string) ([]byte, error) {
 }
 
 func loadKey(ctx context.Context, s logical.Storage, id string) (*entities.PrivateKey, error) {
-	var key entities.PrivateKey
-	if err := storage.ReadJSON(ctx, s, storage.PrivateKeysStorageKey(id), &key); err != nil {
-		var coreErr *coreErrors.Error
-		if errors.As(err, &coreErr) && coreErr.Code == coreErrors.StorageEntryNotFoundCode {
-			return nil, coreErr
+	return storage.ReadPrivateKey(ctx, s, id)
+}
+
+func destroyKey(privateKey []byte, resultErr *error) {
+	if err := securemem.Destroy(privateKey); err != nil {
+		if *resultErr != nil {
+			*resultErr = fmt.Errorf("destroy private key memory: %w (operation error: %v)", err, *resultErr)
+		} else {
+			*resultErr = fmt.Errorf("destroy private key memory: %w", err)
 		}
-		return nil, err
 	}
-	return &key, nil
 }
 
 func hashMessage(message []byte, hashFn HashFunction) ([]byte, error) {
@@ -149,39 +152,27 @@ func signHash(key *entities.PrivateKey, hash []byte) (string, error) {
 	}
 }
 
-func signSecp256k1(privKeyHex string, hash []byte) (string, error) {
-	privKeyBytes, err := hex.DecodeString(privKeyHex)
-	if err != nil {
-		return "", fmt.Errorf("failed to decode secp256k1 private key: %w", err)
-	}
-
+func signSecp256k1(privKeyBytes []byte, hash []byte) (string, error) {
 	privKey := secp256k1.PrivKeyFromBytes(privKeyBytes)
+	defer privKey.Zero()
 	sig := secp256k1ecdsa.Sign(privKey, hash)
 	return hex.EncodeToString(sig.Serialize()), nil
 }
 
-func signEd25519(privKeyHex string, hash []byte) (string, error) {
-	seedBytes, err := hex.DecodeString(privKeyHex)
-	if err != nil {
-		return "", fmt.Errorf("failed to decode ed25519 private key: %w", err)
-	}
-
+func signEd25519(seedBytes []byte, hash []byte) (string, error) {
 	privKey := ed25519.NewKeyFromSeed(seedBytes)
+	defer memzero.ZeroPrivateKey(privKey)
 	sig := ed25519.Sign(privKey, hash)
 	return hex.EncodeToString(sig), nil
 }
 
-func signP256(privKeyHex string, hash []byte) (string, error) {
-	privKeyBytes, err := hex.DecodeString(privKeyHex)
-	if err != nil {
-		return "", fmt.Errorf("failed to decode P-256 private key: %w", err)
-	}
-
+func signP256(privKeyBytes []byte, hash []byte) (string, error) {
 	curve := elliptic.P256()
 	privKey, err := ecdsa.ParseRawPrivateKey(curve, privKeyBytes)
 	if err != nil {
 		return "", fmt.Errorf("failed to parse P-256 private key: %w", err)
 	}
+	defer memzero.ZeroPrivateKey(privKey)
 
 	r, s, err := ecdsa.Sign(rand.Reader, privKey, hash)
 	if err != nil {
@@ -196,4 +187,14 @@ func signP256(privKeyHex string, hash []byte) (string, error) {
 	copy(sig[64-len(sBytes):64], sBytes)
 
 	return hex.EncodeToString(sig), nil
+}
+
+func signEthereumHash(privateKey, hash []byte) ([]byte, error) {
+	defer memzero.ZeroPrivateKey(privateKey)
+	key, err := ethereumCrypto.ToECDSA(privateKey)
+	if err != nil {
+		return nil, fmt.Errorf("decode secp256k1 private key: %w", err)
+	}
+	defer memzero.ZeroPrivateKey(key)
+	return ethereumCrypto.Sign(hash, key)
 }

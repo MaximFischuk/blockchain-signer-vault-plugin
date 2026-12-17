@@ -21,7 +21,7 @@ import (
 func TestSignEthereumTransactionOperation_Legacy(t *testing.T) {
 	ctx := context.Background()
 	storage := logical.Storage(&logical.InmemStorage{})
-	privateKeyHex := seedSecp256k1Key(t, ctx, storage, "key1")
+	publicKeyHex := seedSecp256k1Key(t, ctx, storage, "key1")
 
 	signed := signEthereumTransaction(t, ctx, storage, sign.EthereumTransaction{
 		Type:     sign.EthereumLegacyTransaction,
@@ -38,13 +38,13 @@ func TestSignEthereumTransactionOperation_Legacy(t *testing.T) {
 	assert.Equal(t, uint64(7), transaction.Nonce())
 	assert.Equal(t, "1000000000000000000", transaction.Value().String())
 	assert.Equal(t, signed.TransactionHash, transaction.Hash().Hex())
-	assertSignedBy(t, transaction, privateKeyHex)
+	assertSignedBy(t, transaction, publicKeyHex)
 }
 
 func TestSignEthereumTransactionOperation_EIP1559(t *testing.T) {
 	ctx := context.Background()
 	storage := logical.Storage(&logical.InmemStorage{})
-	privateKeyHex := seedSecp256k1Key(t, ctx, storage, "key1")
+	publicKeyHex := seedSecp256k1Key(t, ctx, storage, "key1")
 
 	signed := signEthereumTransaction(t, ctx, storage, sign.EthereumTransaction{
 		Type:                 sign.EthereumEIP1559Transaction,
@@ -63,7 +63,7 @@ func TestSignEthereumTransactionOperation_EIP1559(t *testing.T) {
 	assert.Equal(t, "1000000000", transaction.GasTipCap().String())
 	assert.Equal(t, "20000000000", transaction.GasFeeCap().String())
 	assert.Equal(t, "deadbeef", hex.EncodeToString(transaction.Data()))
-	assertSignedBy(t, transaction, privateKeyHex)
+	assertSignedBy(t, transaction, publicKeyHex)
 }
 
 func TestSignEthereumTransactionOperation_KeyNotFound(t *testing.T) {
@@ -102,7 +102,7 @@ func TestSignEthereumTransactionOperation_RejectsDecimalQuantity(t *testing.T) {
 func TestSignEthereumTypedDataOperation(t *testing.T) {
 	ctx := context.Background()
 	storage := logical.Storage(&logical.InmemStorage{})
-	privateKeyHex := seedSecp256k1Key(t, ctx, storage, "key1")
+	publicKeyHex := seedSecp256k1Key(t, ctx, storage, "key1")
 
 	signature, err := sign.NewSignEthereumTypedDataOperation().WithStorage(storage).Execute(ctx, "key1", standardTypedData(t))
 	require.NoError(t, err)
@@ -117,9 +117,9 @@ func TestSignEthereumTypedDataOperation(t *testing.T) {
 	publicKey, err := ethereumCrypto.SigToPub(digest, signatureBytes)
 	require.NoError(t, err)
 
-	privateKey, err := ethereumCrypto.HexToECDSA(privateKeyHex)
+	expectedPublicKey, err := ethereumCrypto.DecompressPubkey(common.FromHex(publicKeyHex))
 	require.NoError(t, err)
-	assert.Equal(t, ethereumCrypto.PubkeyToAddress(privateKey.PublicKey), ethereumCrypto.PubkeyToAddress(*publicKey))
+	assert.Equal(t, ethereumCrypto.PubkeyToAddress(*expectedPublicKey), ethereumCrypto.PubkeyToAddress(*publicKey))
 }
 
 func TestSignEthereumTypedDataOperation_KeyNotFound(t *testing.T) {
@@ -141,7 +141,7 @@ func TestSignEthereumTypedDataOperation_InvalidTypedData(t *testing.T) {
 func TestSignEthereumUserOperationOperation(t *testing.T) {
 	ctx := context.Background()
 	storage := logical.Storage(&logical.InmemStorage{})
-	privateKeyHex := seedSecp256k1Key(t, ctx, storage, "key1")
+	publicKeyHex := seedSecp256k1Key(t, ctx, storage, "key1")
 	request := validUserOperation(t)
 	entryPoint := "0x0000000071727De22E5E9d8bAF0edAc6f37da032"
 
@@ -174,9 +174,9 @@ func TestSignEthereumUserOperationOperation(t *testing.T) {
 			publicKey, err := ethereumCrypto.SigToPub(digest.Bytes(), signatureBytes)
 			require.NoError(t, err)
 
-			privateKey, err := ethereumCrypto.HexToECDSA(privateKeyHex)
+			expectedPublicKey, err := ethereumCrypto.DecompressPubkey(common.FromHex(publicKeyHex))
 			require.NoError(t, err)
-			assert.Equal(t, ethereumCrypto.PubkeyToAddress(privateKey.PublicKey), ethereumCrypto.PubkeyToAddress(*publicKey))
+			assert.Equal(t, ethereumCrypto.PubkeyToAddress(*expectedPublicKey), ethereumCrypto.PubkeyToAddress(*publicKey))
 		})
 	}
 }
@@ -242,14 +242,14 @@ func decodeSignedEthereumTransaction(t *testing.T, raw string) *types.Transactio
 	return transaction
 }
 
-func assertSignedBy(t *testing.T, transaction *types.Transaction, privateKeyHex string) {
+func assertSignedBy(t *testing.T, transaction *types.Transaction, publicKeyHex string) {
 	t.Helper()
-	privateKey, err := ethereumCrypto.HexToECDSA(privateKeyHex)
+	publicKey, err := ethereumCrypto.DecompressPubkey(common.FromHex(publicKeyHex))
 	require.NoError(t, err)
 
 	from, err := types.Sender(types.LatestSignerForChainID(big.NewInt(1)), transaction)
 	require.NoError(t, err)
-	assert.Equal(t, ethereumCrypto.PubkeyToAddress(privateKey.PublicKey), from)
+	assert.Equal(t, ethereumCrypto.PubkeyToAddress(*publicKey), from)
 }
 
 func standardTypedData(t *testing.T) apitypes.TypedData {

@@ -28,25 +28,25 @@ func newInMemoryStorage() logical.Storage {
 	return &logical.InmemStorage{}
 }
 
-// seedSecp256k1Key creates a secp256k1 key in storage and returns its hex private key.
+// seedSecp256k1Key creates a secp256k1 key and returns its compressed public key.
 func seedSecp256k1Key(t *testing.T, ctx context.Context, storage logical.Storage, id string) string {
 	t.Helper()
-	key, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "secp256k1", nil)
+	key, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "secp256k1")
 	require.NoError(t, err)
-	return key.PrivateKey
+	return key.PublicKey
 }
 
 // seedEd25519Key creates an ed25519 key in storage.
 func seedEd25519Key(t *testing.T, ctx context.Context, storage logical.Storage, id string) {
 	t.Helper()
-	_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "ed25519", nil)
+	_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "ed25519")
 	require.NoError(t, err)
 }
 
 // seedP256Key creates a P-256 key in storage.
 func seedP256Key(t *testing.T, ctx context.Context, storage logical.Storage, id string) {
 	t.Helper()
-	_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "p256", nil)
+	_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "p256")
 	require.NoError(t, err)
 }
 
@@ -55,7 +55,7 @@ func seedP256Key(t *testing.T, ctx context.Context, storage logical.Storage, id 
 func TestSignHashOperation_Secp256k1(t *testing.T) {
 	ctx := context.Background()
 	s := newInMemoryStorage()
-	privKeyHex := seedSecp256k1Key(t, ctx, s, "key1")
+	pubKeyHex := seedSecp256k1Key(t, ctx, s, "key1")
 
 	hash := sha256.Sum256([]byte("hello world"))
 	hashHex := hex.EncodeToString(hash[:])
@@ -66,13 +66,15 @@ func TestSignHashOperation_Secp256k1(t *testing.T) {
 	assert.NotEmpty(t, sigHex)
 
 	// Verify the signature using secp256k1
-	privKeyBytes, _ := hex.DecodeString(privKeyHex)
-	privKey := secp256k1.PrivKeyFromBytes(privKeyBytes)
+	pubKeyBytes, err := hex.DecodeString(pubKeyHex)
+	require.NoError(t, err)
+	pubKey, err := secp256k1.ParsePubKey(pubKeyBytes)
+	require.NoError(t, err)
 	sigBytes, err := hex.DecodeString(sigHex)
 	require.NoError(t, err)
 	sig, err := secp256k1ecdsa.ParseDERSignature(sigBytes)
 	require.NoError(t, err)
-	assert.True(t, sig.Verify(hash[:], privKey.PubKey()), "signature verification failed")
+	assert.True(t, sig.Verify(hash[:], pubKey), "signature verification failed")
 }
 
 func TestSignHashOperation_Ed25519(t *testing.T) {

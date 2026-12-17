@@ -15,6 +15,49 @@ Project inspired by [ConsenSys quorum-hashicorp-vault-plugin](https://github.com
 
 Ethereum signing requires a `secp256k1` key. Key generation also supports `ed25519` and `p256` for generic signing.
 
+## Key storage
+
+Keys use a 34-byte binary value in Vault's seal-wrapped storage:
+
+```text
+version (uint8) | curve (uint8) | private scalar or seed (32 bytes)
+```
+
+Version is `1`. Curve IDs are `1` for `secp256k1`, `2` for `ed25519`, and `3`
+for `p256`. Ed25519 stores its seed, not the expanded private key. Values are
+written directly as bytes, without JSON or Base64; Vault's own encryption,
+serialization, and storage overhead are additional.
+
+The ID comes from the storage path. Public keys and key types are derived on
+read. Metadata and creation/update timestamps are no longer stored or exposed;
+key creation accepts only `id` and `curve`. Private key material is never
+returned through the HTTP API.
+
+Creation and signing use locked memory for caller-owned private key bytes and
+release it after use, including error paths. Public-key reads derive details
+directly from the storage-owned value without making another secret buffer.
+Signing loads keys only after request validation and hashing; a batch retains
+its key only for the signing loop. Creation and public-key reads return public
+details only. Accessible cryptographic key material is explicitly zeroed.
+Private material is never converted to strings.
+
+Zeroization is best-effort: Go's runtime and cryptographic libraries can retain
+internal copies that these wipes cannot reach. Buffers owned by Vault's storage
+backend must not be overwritten because they may alias stored data. Locked
+memory does not protect those copies from swap, or protect against a compromised
+process or memory snapshots. Memory locking must be permitted and have a
+sufficient OS/container memlock limit; operations requiring locked memory fail
+if locking fails. Linux and macOS are supported. On Linux, excluding locked
+pages from core dumps is best-effort. On macOS, using locked memory disables
+BSD core dumps for the process and future children, and the previous limits
+are not restored. If releasing locked memory fails after a key has been stored,
+creation returns an error but the key may already exist.
+
+**Breaking change:** legacy JSON key records are not supported. Back up existing
+keys through your established secure process before upgrading; this version
+cannot read or sign with those records. Existing entries are not automatically
+converted or overwritten.
+
 ## Documentation
 
 - Full HTTP API: [openapi.yaml](openapi.yaml)

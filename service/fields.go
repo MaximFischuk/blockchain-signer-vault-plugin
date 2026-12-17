@@ -15,7 +15,6 @@ const (
 	PrivateFromLabel          = "private_from"
 	PrivateForLabel           = "private_for"
 	PrivacyGroupIDLabel       = "privacy_group_id"
-	MetadataLabel             = "metadata"
 	CurveLabel                = "curve"
 	AddressLabel              = "address"
 	PublicKeyLabel            = "public_key"
@@ -26,8 +25,6 @@ const (
 	AlgorithmLabel            = "signing_algorithm"
 	VersionLabel              = "version"
 	KeyTypeLabel              = "key_type"
-	CreatedAtLabel            = "created_at"
-	UpdatedAtLabel            = "updated_at"
 	SourceNamespace           = "source_namespace"
 	KeysLabel                 = "keys"
 	HashLabel                 = "hash"
@@ -137,12 +134,6 @@ var PrivateForFieldSchema = &framework.FieldSchema{
 var PrivacyGroupIDFieldSchema = &framework.FieldSchema{
 	Type:        framework.TypeString,
 	Description: "EEA PrivacyGroupID address in base64 format",
-}
-
-var MetadataFieldSchema = &framework.FieldSchema{
-	Type:        framework.TypeKVPairs,
-	Description: "Metadata associated with the key pair",
-	Required:    true,
 }
 
 var CurveFieldSchema = &framework.FieldSchema{

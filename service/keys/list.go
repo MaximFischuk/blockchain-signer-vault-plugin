@@ -17,7 +17,7 @@ func (c *controller) NewListOperation() *framework.PathOperation {
 	return &framework.PathOperation{
 		Callback:    c.listHandler(),
 		Summary:     "Lists all key pairs",
-		Description: "Lists all key pairs, returning their IDs and metadata. The private key scalars are never included in the response.",
+		Description: "Lists all key pairs, returning their IDs. The private key scalars are never included in the response.",
 		Examples: []framework.RequestExample{
 			{
 				Description: "Read an existing key pair by ID",

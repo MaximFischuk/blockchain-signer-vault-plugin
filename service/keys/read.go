@@ -17,7 +17,7 @@ func (c *controller) NewReadOperation() *framework.PathOperation {
 	return &framework.PathOperation{
 		Callback:    c.readHandler(),
 		Summary:     "Reads a key pair by ID",
-		Description: "Reads a key pair by ID, returning the public key and metadata. The private key scalar is never included in the response.",
+		Description: "Reads a key pair by ID, returning derived public key details. The private key scalar is never included in the response.",
 		Examples: []framework.RequestExample{
 			{
 				Description: "Read an existing key pair by ID",

@@ -25,18 +25,7 @@ func (o readKeyOperation) WithStorage(s logical.Storage) ReadKeyOperation {
 	return &o
 }
 
-// Execute loads the persisted PrivateKey entry identified by id.
-// It returns the full entity (including the encrypted private-key material
-// that Vault keeps in seal-wrapped storage); callers in the HTTP layer are
-// responsible for omitting the private key from any outbound response.
-//
-// Errors:
-//   - storage.StorageEntryNotFoundCode — no key exists for the given id
-//   - storage.StorageErrorCode         — underlying Vault storage failure
+// Execute returns public details without retaining private material.
 func (o *readKeyOperation) Execute(ctx context.Context, id string) (*entities.PrivateKey, error) {
-	var key entities.PrivateKey
-	if err := storage.ReadJSON(ctx, o.storage, storage.PrivateKeysStorageKey(id), &key); err != nil {
-		return nil, err
-	}
-	return &key, nil
+	return storage.ReadKeyDetails(ctx, o.storage, id)
 }

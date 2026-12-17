@@ -26,7 +26,7 @@ func newInMemoryStorage() logical.Storage {
 // seedKey creates a key in storage for testing purposes.
 func seedKey(t *testing.T, ctx context.Context, storage logical.Storage, id, curve string) *entities.PrivateKey {
 	t.Helper()
-	key, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, curve, nil)
+	key, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, curve)
 	require.NoError(t, err)
 	return key
 }
@@ -61,36 +61,17 @@ func TestCreateKeyOperation_HappyPath(t *testing.T) {
 			storage := newInMemoryStorage()
 			id := "test-key-" + tt.name
 
-			result, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, tt.curve, nil)
+			result, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, tt.curve)
 			require.NoError(t, err)
 			require.NotNil(t, result)
 
 			assert.Equal(t, id, result.ID)
 			assert.Equal(t, tt.keyType, result.KeyType)
 			assert.Equal(t, tt.curve, result.Curve)
-			assert.NotEmpty(t, result.PrivateKey)
+			assert.Nil(t, result.PrivateKey)
 			assert.NotEmpty(t, result.PublicKey)
-			assert.True(t, result.CreatedAt.IsZero() == false, "CreatedAt should not be zero")
-			assert.True(t, result.UpdatedAt.IsZero() == false, "UpdatedAt should not be zero")
 		})
 	}
-}
-
-// TestCreateKeyOperation_HappyPathWithMetadata tests creating a key with metadata.
-func TestCreateKeyOperation_HappyPathWithMetadata(t *testing.T) {
-	ctx := context.Background()
-	storage := newInMemoryStorage()
-	id := "test-key-with-metadata"
-	metadata := map[string]string{
-		"environment": "test",
-		"purpose":     "testing",
-	}
-
-	result, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, crypto.Secp256k1, metadata)
-	require.NoError(t, err)
-	require.NotNil(t, result)
-
-	assert.Equal(t, metadata, result.Metadata)
 }
 
 // TestCreateKeyOperation_AlreadyExists tests that creating a key with an existing ID returns an error.
@@ -100,11 +81,11 @@ func TestCreateKeyOperation_AlreadyExists(t *testing.T) {
 	id := "existing-key"
 
 	// Create the key first
-	_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, crypto.Secp256k1, nil)
+	_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, crypto.Secp256k1)
 	require.NoError(t, err)
 
 	// Try to create it again
-	_, err = keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, crypto.Secp256k1, nil)
+	_, err = keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, crypto.Secp256k1)
 	require.Error(t, err)
 
 	var coreErr *coreErrors.Error
@@ -113,13 +94,30 @@ func TestCreateKeyOperation_AlreadyExists(t *testing.T) {
 	assert.Contains(t, err.Error(), id)
 }
 
+func TestCreateKeyOperation_PreservesLegacyRecord(t *testing.T) {
+	ctx := context.Background()
+	s := newInMemoryStorage()
+	value := []byte(`{"id":"legacy","curve":"secp256k1","private_key":"01"}`)
+	require.NoError(t, s.Put(ctx, &logical.StorageEntry{
+		Key: storage.PrivateKeysStorageKey("legacy"), Value: value,
+	}))
+	key, err := keys.NewCreateKeyOperation().WithStorage(s).Execute(ctx, "legacy", crypto.Secp256k1)
+	require.Nil(t, key)
+	var coreErr *coreErrors.Error
+	require.ErrorAs(t, err, &coreErr)
+	require.EqualValues(t, coreErrors.AlreadyExistsCode, coreErr.Code)
+	entry, err := s.Get(ctx, storage.PrivateKeysStorageKey("legacy"))
+	require.NoError(t, err)
+	require.Equal(t, value, entry.Value)
+}
+
 // TestCreateKeyOperation_UnsupportedCurve tests that creating a key with an unsupported curve returns an error.
 func TestCreateKeyOperation_UnsupportedCurve(t *testing.T) {
 	ctx := context.Background()
 	storage := newInMemoryStorage()
 	id := "test-key-unsupported"
 
-	_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "unsupported-curve", nil)
+	_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, "unsupported-curve")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unsupported curve")
 }
@@ -154,7 +152,7 @@ func TestCreateKeyOperation_WithMock(t *testing.T) {
 
 		// First, ensure the key doesn't exist (Get returns nil)
 		// Then Put will fail
-		_, err := keys.NewCreateKeyOperation().WithStorage(mockStorage).Execute(ctx, "new-key", crypto.Secp256k1, nil)
+		_, err := keys.NewCreateKeyOperation().WithStorage(mockStorage).Execute(ctx, "new-key", crypto.Secp256k1)
 		require.Error(t, err)
 		var coreErr *coreErrors.Error
 		require.True(t, errors.As(err, &coreErr), "error should be of type *coreErrors.Error")
@@ -190,7 +188,7 @@ func TestReadKeyOperation_HappyPath(t *testing.T) {
 
 			assert.Equal(t, id, result.ID)
 			assert.Equal(t, tt.curve, result.Curve)
-			assert.NotEmpty(t, result.PrivateKey)
+			assert.Nil(t, result.PrivateKey)
 			assert.NotEmpty(t, result.PublicKey)
 		})
 	}
@@ -366,7 +364,7 @@ func TestKeysOperationsInterface(t *testing.T) {
 	// Set up CreateKey mock
 	mockCreateKey := mocks.NewMockCreateKeyOperation(ctrl)
 	mockCreateKey.EXPECT().
-		Execute(gomock.Any(), "mock-key", crypto.Secp256k1, nil).
+		Execute(gomock.Any(), "mock-key", crypto.Secp256k1).
 		Return(&entities.PrivateKey{
 			ID:      "mock-key",
 			Curve:   crypto.Secp256k1,
@@ -379,7 +377,7 @@ func TestKeysOperationsInterface(t *testing.T) {
 
 	// Use the interface
 	createdKey := mockKeysOps.CreateKey()
-	result, err := createdKey.Execute(ctx, "mock-key", crypto.Secp256k1, nil)
+	result, err := createdKey.Execute(ctx, "mock-key", crypto.Secp256k1)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "mock-key", result.ID)
@@ -392,7 +390,7 @@ func TestWithStorage_CopySemantics(t *testing.T) {
 		storage1 := newInMemoryStorage()
 
 		// Create key in storage1
-		_, err := keys.NewCreateKeyOperation().WithStorage(storage1).Execute(context.Background(), "key-1", crypto.Secp256k1, nil)
+		_, err := keys.NewCreateKeyOperation().WithStorage(storage1).Execute(context.Background(), "key-1", crypto.Secp256k1)
 		require.NoError(t, err)
 
 		// key-1 should NOT exist in storage
@@ -486,7 +484,7 @@ func TestIntegration_CreateReadExistsList(t *testing.T) {
 
 	for i, curve := range curves {
 		id := "integration-key-" + string(rune('a'+i))
-		key, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, curve, nil)
+		key, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, curve)
 		require.NoError(t, err)
 		require.NotNil(t, key)
 		createdKeys = append(createdKeys, key)
@@ -535,13 +533,7 @@ func TestIntegration_KeyCreationPreservesData(t *testing.T) {
 	ctx := context.Background()
 	storage := newInMemoryStorage()
 	id := "data-preservation-key"
-	metadata := map[string]string{
-		"owner":      "test-user",
-		"department": "engineering",
-	}
-
-	// Create key with metadata
-	createdKey, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, crypto.Secp256k1, metadata)
+	createdKey, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, crypto.Secp256k1)
 	require.NoError(t, err)
 	require.NotNil(t, createdKey)
 
@@ -557,9 +549,6 @@ func TestIntegration_KeyCreationPreservesData(t *testing.T) {
 	assert.Equal(t, createdKey.KeyType, readKey.KeyType)
 	assert.Equal(t, createdKey.PrivateKey, readKey.PrivateKey)
 	assert.Equal(t, createdKey.PublicKey, readKey.PublicKey)
-	assert.Equal(t, createdKey.Metadata, readKey.Metadata)
-	assert.True(t, createdKey.CreatedAt.Equal(readKey.CreatedAt))
-	assert.True(t, createdKey.UpdatedAt.Equal(readKey.UpdatedAt))
 }
 
 // TestStorageKeyBuilding tests that storage keys are built correctly.
@@ -600,7 +589,7 @@ func TestErrorHandling(t *testing.T) {
 		ctx := context.Background()
 		storage := newInMemoryStorage()
 
-		_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, "", crypto.Secp256k1, nil)
+		_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, "", crypto.Secp256k1)
 		// This should succeed but create a key with empty ID
 		require.NoError(t, err)
 
@@ -616,7 +605,7 @@ func TestErrorHandling(t *testing.T) {
 		storage := newInMemoryStorage()
 
 		// First create a key with empty ID
-		_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, "", crypto.Secp256k1, nil)
+		_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, "", crypto.Secp256k1)
 		require.NoError(t, err)
 
 		// Then read it
@@ -674,7 +663,7 @@ func TestCreateKeyOperation_StorageError(t *testing.T) {
 		putErr: errors.New("simulated storage error"),
 	}
 
-	_, err := keys.NewCreateKeyOperation().WithStorage(mockStorage).Execute(ctx, "test-key", crypto.Secp256k1, nil)
+	_, err := keys.NewCreateKeyOperation().WithStorage(mockStorage).Execute(ctx, "test-key", crypto.Secp256k1)
 	require.Error(t, err)
 	var coreErr *coreErrors.Error
 	require.True(t, errors.As(err, &coreErr), "error should be of type *coreErrors.Error")
@@ -691,7 +680,7 @@ func TestMockKeysOperations_CreateKey(t *testing.T) {
 
 	// Set up expectations
 	mockCreateKey.EXPECT().
-		Execute(gomock.Any(), "test-id", crypto.Secp256k1, gomock.Any()).
+		Execute(gomock.Any(), "test-id", crypto.Secp256k1).
 		Return(&entities.PrivateKey{
 			ID:        "test-id",
 			Curve:     crypto.Secp256k1,
@@ -705,7 +694,7 @@ func TestMockKeysOperations_CreateKey(t *testing.T) {
 
 	// Execute through the interface
 	createdKey := mockKeysOps.CreateKey()
-	result, err := createdKey.Execute(context.Background(), "test-id", crypto.Secp256k1, map[string]string{"key": "value"})
+	result, err := createdKey.Execute(context.Background(), "test-id", crypto.Secp256k1)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "test-id", result.ID)
@@ -732,7 +721,7 @@ func TestMockKeysOperations_CreateKeyWithStorage(t *testing.T) {
 		Return(mockCreateKey)
 
 	mockCreateKey.EXPECT().
-		Execute(gomock.Any(), "test-id", crypto.Secp256k1, gomock.Any()).
+		Execute(gomock.Any(), "test-id", crypto.Secp256k1).
 		Return(&entities.PrivateKey{
 			ID:        "test-id",
 			Curve:     crypto.Secp256k1,
@@ -742,7 +731,7 @@ func TestMockKeysOperations_CreateKeyWithStorage(t *testing.T) {
 
 	// Execute through the interface with WithStorage
 	createdKey := mockKeysOps.CreateKey()
-	result, err := createdKey.WithStorage(mockStorage).Execute(context.Background(), "test-id", crypto.Secp256k1, map[string]string{"key": "value"})
+	result, err := createdKey.WithStorage(mockStorage).Execute(context.Background(), "test-id", crypto.Secp256k1)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "test-id", result.ID)
@@ -961,13 +950,13 @@ func TestAllCurves_CreateAndRead(t *testing.T) {
 			keyID := "key-" + curve
 
 			// Create key
-			createdKey, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, keyID, curve, nil)
+			createdKey, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, keyID, curve)
 			require.NoError(t, err)
 			require.NotNil(t, createdKey)
 			assert.Equal(t, keyID, createdKey.ID)
 			assert.Equal(t, curve, createdKey.Curve)
 			assert.Equal(t, expectedKeyType, createdKey.KeyType)
-			assert.NotEmpty(t, createdKey.PrivateKey)
+			assert.Nil(t, createdKey.PrivateKey)
 			assert.NotEmpty(t, createdKey.PublicKey)
 
 			// Read key
@@ -996,7 +985,7 @@ func TestConcurrentKeyCreation(t *testing.T) {
 		for i := 0; i < numKeys; i++ {
 			go func(idx int) {
 				keyID := fmt.Sprintf("concurrent-key-%d", idx)
-				_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, keyID, crypto.Secp256k1, nil)
+				_, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, keyID, crypto.Secp256k1)
 				if err != nil {
 					t.Errorf("failed to create key %s: %v", keyID, err)
 				}
@@ -1015,43 +1004,6 @@ func TestConcurrentKeyCreation(t *testing.T) {
 		require.NoError(t, err)
 		assert.Len(t, keyList, numKeys)
 	})
-}
-
-// TestMetadataPreservation tests that metadata is correctly preserved.
-func TestMetadataPreservation(t *testing.T) {
-	ctx := context.Background()
-	storage := newInMemoryStorage()
-	id := "metadata-test-key"
-
-	metadata := map[string]string{
-		"environment": "production",
-		"region":      "us-west-2",
-		"team":        "security",
-		"cost-center": "12345",
-		"project":     "blockchain-signer",
-	}
-
-	// Create key with metadata
-	createdKey, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, crypto.Secp256k1, metadata)
-	require.NoError(t, err)
-	require.NotNil(t, createdKey)
-
-	// Verify metadata was set
-	assert.Equal(t, metadata, createdKey.Metadata)
-
-	// Read key back
-	readKey, err := keys.NewReadKeyOperation().WithStorage(storage).Execute(ctx, id)
-	require.NoError(t, err)
-	require.NotNil(t, readKey)
-
-	// Verify metadata is preserved
-	assert.Equal(t, metadata, readKey.Metadata)
-	assert.Len(t, readKey.Metadata, len(metadata))
-
-	// Verify each key-value pair
-	for k, v := range metadata {
-		assert.Equal(t, v, readKey.Metadata[k], "metadata key %s should match", k)
-	}
 }
 
 // TestDeleteKeyOperation_HappyPath tests deleting an existing key.
@@ -1233,7 +1185,7 @@ func TestDeleteKeyOperation_DeleteThenRecreate(t *testing.T) {
 	id := "recreate-test-key"
 
 	// Create a key
-	createdKey, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, crypto.Secp256k1, nil)
+	createdKey, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, crypto.Secp256k1)
 	require.NoError(t, err)
 	require.NotNil(t, createdKey)
 
@@ -1249,14 +1201,14 @@ func TestDeleteKeyOperation_DeleteThenRecreate(t *testing.T) {
 	assert.False(t, exists)
 
 	// Recreate with the same ID
-	newKey, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, crypto.Ed25519, nil)
+	newKey, err := keys.NewCreateKeyOperation().WithStorage(storage).Execute(ctx, id, crypto.Ed25519)
 	require.NoError(t, err)
 	require.NotNil(t, newKey)
 
 	// Verify the new key has different properties
 	assert.Equal(t, id, newKey.ID)
 	assert.Equal(t, crypto.Ed25519, newKey.Curve)
-	assert.NotEqual(t, createdKey.PrivateKey, newKey.PrivateKey)
+	assert.NotEqual(t, createdKey.PublicKey, newKey.PublicKey)
 }
 
 // TestDeleteKeyOperation_StorageError tests that storage errors are properly propagated.

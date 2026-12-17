@@ -66,3 +66,12 @@ func Delete(ctx context.Context, storage logical.Storage, key string) error {
 
 	return nil
 }
+
+func Exists(ctx context.Context, storage logical.Storage, key string) (bool, error) {
+	entry, err := storage.Get(ctx, key)
+	if err != nil {
+		log.FromContext(ctx).With("key", key, "error", err).Error("failed to read entry")
+		return false, errors.StorageError("failed to read entry")
+	}
+	return entry != nil, nil
+}
