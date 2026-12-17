@@ -18,6 +18,7 @@ import (
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/operations/keys"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/operations/sign"
+	walletOps "github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/operations/wallets"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/storage"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
@@ -123,6 +124,8 @@ func TestPrivateKeyOperationsFailWhenMemoryCannotBeLocked(t *testing.T) {
 	require.NotNil(t, key)
 	require.Nil(t, key.PrivateKey)
 	_, err = sign.NewSignHashOperation().WithStorage(s).Execute(ctx, "existing", "00", sign.MessageEncodingHex)
+	require.ErrorContains(t, err, "failed to lock private key memory")
+	_, err = walletOps.NewDeriveWallet().WithStorage(s).Execute(ctx, "existing", 0)
 	require.ErrorContains(t, err, "failed to lock private key memory")
 	key, err = keys.NewCreateKeyOperation().WithStorage(s).Execute(ctx, "new", crypto.Ed25519)
 	require.ErrorContains(t, err, "lock private key memory")

@@ -5,6 +5,9 @@ import "github.com/hashicorp/vault/sdk/framework"
 const (
 	PrivateKeyLabel           = "private_key"
 	IDLabel                   = "id"
+	KeyIDLabel                = "key_id"
+	DerivationPathLabel       = "derivation_path"
+	DerivationIndexLabel      = "index"
 	DataLabel                 = "data"
 	NonceLabel                = "nonce"
 	ToLabel                   = "to"
@@ -58,6 +61,12 @@ const (
 var IDFieldSchema = &framework.FieldSchema{
 	Type:        framework.TypeString,
 	Description: "ID of the key pair",
+	Required:    true,
+}
+
+var DerivationIndexFieldSchema = &framework.FieldSchema{
+	Type:        framework.TypeInt,
+	Description: "Zero-based final hardened child index in the internal derivation path; integer from 0 to 2147483647",
 	Required:    true,
 }
 

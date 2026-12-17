@@ -25,7 +25,7 @@ func isClientError(err error) bool {
 	if errors.As(err, new(cryptoPkg.UnsupportedCurveError)) {
 		return true
 	}
-	coreErr, ok := errors.AsType[errorsPkg.Error](err)
+	coreErr, ok := errors.AsType[*errorsPkg.Error](err)
 	if ok {
 		switch coreErr.Code {
 		case errorsPkg.MissingFieldCode,

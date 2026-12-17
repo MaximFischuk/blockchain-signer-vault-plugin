@@ -8,6 +8,184 @@ servers:
 security:
   - VaultToken: []
 paths:
+  /v1/signer/wallets/{id}/derive:
+    parameters:
+      - $ref: '#/components/parameters/KeyID'
+    post:
+      tags: [Wallets]
+      summary: Derive a wallet from a key
+      description: Uses source private key bytes as an SLIP-0010 seed and the source key's curve. Returns public key details without storing the derived key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [index]
+              properties:
+                index:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+                  description: Final hardened child index in the internal path m/44'/0'/0'/0'/{index}'.
+                  example: 0
+      responses:
+        '200':
+          description: Derived public key details.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [key_id, curve, public_key, derivation_path]
+                    properties:
+                      key_id:
+                        type: string
+                      curve:
+                        type: string
+                      public_key:
+                        type: string
+                        description: Hex-encoded compressed SEC1 secp256k1 or p256, or raw ed25519 public key.
+                      derivation_path:
+                        type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/signer/wallets/{id}/{index}/sign/hash:
+    parameters:
+      - $ref: '#/components/parameters/KeyID'
+      - $ref: '#/components/parameters/DerivationIndex'
+    post:
+      tags: [Wallets, Signing]
+      summary: Sign a hash with a derived wallet key
+      requestBody:
+        $ref: '#/components/requestBodies/SignHash'
+      responses:
+        '200':
+          $ref: '#/components/responses/Signature'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/signer/wallets/{id}/{index}/sign/batch:
+    parameters:
+      - $ref: '#/components/parameters/KeyID'
+      - $ref: '#/components/parameters/DerivationIndex'
+    post:
+      tags: [Wallets, Signing]
+      summary: Sign hashes with a derived wallet key
+      requestBody:
+        $ref: '#/components/requestBodies/SignBatch'
+      responses:
+        '200':
+          $ref: '#/components/responses/Signatures'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/signer/wallets/{id}/{index}/sign/message:
+    parameters:
+      - $ref: '#/components/parameters/KeyID'
+      - $ref: '#/components/parameters/DerivationIndex'
+    post:
+      tags: [Wallets, Signing]
+      summary: Hash and sign a message with a derived wallet key
+      requestBody:
+        $ref: '#/components/requestBodies/SignMessage'
+      responses:
+        '200':
+          $ref: '#/components/responses/Signature'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/signer/wallets/{id}/{index}/sign/ethereum/transaction:
+    parameters:
+      - $ref: '#/components/parameters/KeyID'
+      - $ref: '#/components/parameters/DerivationIndex'
+    post:
+      tags: [Wallets, Signing, Ethereum]
+      summary: Sign an Ethereum transaction with a derived wallet key
+      description: Requires a secp256k1 source key.
+      requestBody:
+        $ref: '#/components/requestBodies/SignEthereumTransaction'
+      responses:
+        '200':
+          $ref: '#/components/responses/EthereumTransaction'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/signer/wallets/{id}/{index}/sign/ethereum/typed-data:
+    parameters:
+      - $ref: '#/components/parameters/KeyID'
+      - $ref: '#/components/parameters/DerivationIndex'
+    post:
+      tags: [Wallets, Signing, Ethereum]
+      summary: Sign EIP-712 typed data with a derived wallet key
+      description: Requires a secp256k1 source key.
+      requestBody:
+        $ref: '#/components/requestBodies/SignEthereumTypedData'
+      responses:
+        '200':
+          $ref: '#/components/responses/EthereumSignature'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/signer/wallets/{id}/{index}/sign/ethereum/user-operation:
+    parameters:
+      - $ref: '#/components/parameters/KeyID'
+      - $ref: '#/components/parameters/DerivationIndex'
+    post:
+      tags: [Wallets, Signing, Ethereum]
+      summary: Sign an ERC-4337 UserOperation with a derived wallet key
+      description: Requires a secp256k1 source key.
+      requestBody:
+        $ref: '#/components/requestBodies/SignEthereumUserOperation'
+      responses:
+        '200':
+          $ref: '#/components/responses/EthereumSignature'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /v1/signer/wallets/{id}/{index}/sign/zksync/eip712-transaction:
+    parameters:
+      - $ref: '#/components/parameters/KeyID'
+      - $ref: '#/components/parameters/DerivationIndex'
+    post:
+      tags: [Wallets, Signing, zkSync]
+      summary: Sign a zkSync transaction with a derived wallet key
+      description: Requires a secp256k1 source key.
+      requestBody:
+        $ref: '#/components/requestBodies/SignZkSyncEIP712Transaction'
+      responses:
+        '200':
+          $ref: '#/components/responses/EthereumSignature'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /v1/signer/keys:
     post:
       tags: [Keys]
@@ -182,6 +360,15 @@ components:
       in: header
       name: X-Vault-Token
   parameters:
+    DerivationIndex:
+      name: index
+      in: path
+      required: true
+      description: Final hardened child index in m/44'/0'/0'/0'/{index}'.
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 2147483647
     KeyID:
       name: id
       in: path

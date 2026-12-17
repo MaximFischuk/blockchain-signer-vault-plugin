@@ -25,6 +25,7 @@ import (
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/securemem"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/entities"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/operations/wallets"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/storage"
 	extraSha3 "golang.org/x/crypto/sha3"
 )
@@ -101,7 +102,17 @@ func parseEthereumData(value string) ([]byte, error) {
 	return data, nil
 }
 
+type derivationIndexKey struct{}
+
+// WithDerivationIndex selects the derived wallet key for signing operations.
+func WithDerivationIndex(ctx context.Context, index uint32) context.Context {
+	return context.WithValue(ctx, derivationIndexKey{}, index)
+}
+
 func loadKey(ctx context.Context, s logical.Storage, id string) (*entities.PrivateKey, error) {
+	if index, ok := ctx.Value(derivationIndexKey{}).(uint32); ok {
+		return wallets.DerivePrivateKey(ctx, s, id, index)
+	}
 	return storage.ReadPrivateKey(ctx, s, id)
 }
 
