@@ -66,7 +66,7 @@ func (o signEthereumTransactionOperation) WithStorage(s logical.Storage) SignEth
 	return &o
 }
 
-func (o *signEthereumTransactionOperation) Execute(ctx context.Context, id string, transaction EthereumTransaction) (*SignedEthereumTransaction, error) {
+func (o *signEthereumTransactionOperation) Execute(ctx context.Context, id string, transaction EthereumTransaction) (_ *SignedEthereumTransaction, err error) {
 	chainID, err := parseEthereumQuantity("chainId", transaction.ChainID, false)
 	if err != nil {
 		return nil, err

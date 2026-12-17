@@ -45,7 +45,7 @@ func (o signEthereumUserOperationOperation) WithStorage(s logical.Storage) SignE
 	return &o
 }
 
-func (o *signEthereumUserOperationOperation) Execute(ctx context.Context, id string, request erc4337.RequestUserOperation, entryPointHex string, version EntryPointVersion, chainIDHex string) (string, error) {
+func (o *signEthereumUserOperationOperation) Execute(ctx context.Context, id string, request erc4337.RequestUserOperation, entryPointHex string, version EntryPointVersion, chainIDHex string) (_ string, err error) {
 	if !common.IsHexAddress(entryPointHex) {
 		return "", &InvalidEthereumUserOperationError{message: "entryPoint must be a valid Ethereum address"}
 	}

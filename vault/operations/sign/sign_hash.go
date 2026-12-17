@@ -65,7 +65,7 @@ func (o signHashOperation) WithStorage(s logical.Storage) SignHashOperation {
 	return &o
 }
 
-func (o *signHashOperation) Execute(ctx context.Context, id, hash string, encoding MessageEncoding) (string, error) {
+func (o *signHashOperation) Execute(ctx context.Context, id, hash string, encoding MessageEncoding) (_ string, err error) {
 	hashBytes, err := decodeHash(hash, encoding)
 	if err != nil {
 		return "", err
@@ -147,7 +147,7 @@ func (o signMessageOperation) WithStorage(s logical.Storage) SignMessageOperatio
 	return &o
 }
 
-func (o *signMessageOperation) Execute(ctx context.Context, id, message string, encoding MessageEncoding, hashFn HashFunction) (string, error) {
+func (o *signMessageOperation) Execute(ctx context.Context, id, message string, encoding MessageEncoding, hashFn HashFunction) (_ string, err error) {
 	messageBytes, err := decodeMessage(message, encoding)
 	if err != nil {
 		return "", err
@@ -187,7 +187,7 @@ func (o signBatchHashesOperation) WithStorage(s logical.Storage) SignBatchHashes
 	return &o
 }
 
-func (o *signBatchHashesOperation) Execute(ctx context.Context, id string, hashes []string, encoding MessageEncoding) ([]string, error) {
+func (o *signBatchHashesOperation) Execute(ctx context.Context, id string, hashes []string, encoding MessageEncoding) (_ []string, err error) {
 	decoded := make([][]byte, len(hashes))
 	for i, hash := range hashes {
 		var err error

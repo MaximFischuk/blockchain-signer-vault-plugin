@@ -38,7 +38,7 @@ func (o signEthereumTypedDataOperation) WithStorage(s logical.Storage) SignEther
 	return &o
 }
 
-func (o *signEthereumTypedDataOperation) Execute(ctx context.Context, id string, typedData apitypes.TypedData) (string, error) {
+func (o *signEthereumTypedDataOperation) Execute(ctx context.Context, id string, typedData apitypes.TypedData) (_ string, err error) {
 	digest, _, err := apitypes.TypedDataAndHash(typedData)
 	if err != nil {
 		return "", &InvalidEthereumTypedDataError{message: fmt.Sprintf("invalid EIP-712 typed data: %v", err)}

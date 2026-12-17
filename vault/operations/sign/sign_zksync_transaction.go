@@ -61,7 +61,7 @@ func (o signZkSyncTransactionOperation) WithStorage(s logical.Storage) SignZkSyn
 	return &o
 }
 
-func (o *signZkSyncTransactionOperation) Execute(ctx context.Context, id string, transaction ZkSyncEIP712Transaction) (string, error) {
+func (o *signZkSyncTransactionOperation) Execute(ctx context.Context, id string, transaction ZkSyncEIP712Transaction) (_ string, err error) {
 	digest, err := hashZkSyncEIP712Transaction(transaction)
 	if err != nil {
 		return "", err
