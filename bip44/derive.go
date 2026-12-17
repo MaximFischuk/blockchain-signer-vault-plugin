@@ -11,6 +11,7 @@ import (
 	"fmt"
 
 	"filippo.io/bigmod"
+	"filippo.io/nistec"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/memzero"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/securemem"
@@ -78,7 +79,7 @@ func (k *ExtendedPrivateKey) Destroy() error {
 type curveSpec struct {
 	seedLabel string
 	order     *bigmod.Modulus // nil for Ed25519, which uses seeds rather than scalars
-	publicKey func([]byte) []byte
+	publicKey func([]byte) ([]byte, error)
 }
 
 // NewMaster derives an SLIP-0010 master from 16 to 64 bytes of seed.
@@ -160,7 +161,11 @@ func (c curveSpec) child(key, parent *ExtendedPrivateKey, index uint32, data, su
 	} else if c.publicKey == nil {
 		return errors.New("ed25519 requires hardened indices")
 	} else {
-		copy(data[:1+keySize], c.publicKey(parent.PrivateKey()))
+		publicKey, err := c.publicKey(parent.PrivateKey())
+		if err != nil {
+			return fmt.Errorf("derive parent public key: %w", err)
+		}
+		copy(data[:1+keySize], publicKey)
 	}
 	binary.BigEndian.PutUint32(data[1+keySize:], index)
 	if c.order == nil {
@@ -198,17 +203,20 @@ func lookupCurve(name string) (curveSpec, error) {
 		return curveSpec{seedLabel: "ed25519 seed"}, nil
 	case crypto.Secp256k1:
 		order, err := bigmod.NewModulus(secp256k1.Params().N.Bytes())
-		return curveSpec{"Bitcoin seed", order, func(k []byte) []byte {
+		return curveSpec{"Bitcoin seed", order, func(k []byte) ([]byte, error) {
 			key := secp256k1.PrivKeyFromBytes(k)
 			defer key.Zero()
-			return key.PubKey().SerializeCompressed()
+			return key.PubKey().SerializeCompressed(), nil
 		}}, err
 	case crypto.P256:
 		p := elliptic.P256()
 		order, err := bigmod.NewModulus(p.Params().N.Bytes())
-		return curveSpec{"Nist256p1 seed", order, func(k []byte) []byte {
-			x, y := p.ScalarBaseMult(k)
-			return elliptic.MarshalCompressed(p, x, y)
+		return curveSpec{"Nist256p1 seed", order, func(k []byte) ([]byte, error) {
+			point, err := new(nistec.P256Point).ScalarBaseMult(k)
+			if err != nil {
+				return nil, err
+			}
+			return point.BytesCompressed(), nil
 		}}, err
 	default:
 		return curveSpec{}, crypto.UnsupportedCurveError(name)

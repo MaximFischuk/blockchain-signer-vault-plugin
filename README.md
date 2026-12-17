@@ -12,6 +12,7 @@ Project inspired by [ConsenSys quorum-hashicorp-vault-plugin](https://github.com
 - Ethereum legacy and EIP-1559 transactions.
 - Ethereum EIP-712 typed data.
 - Ethereum ERC-4337 UserOperations for EntryPoint versions 0.7, 0.8, and 0.9.
+- zkSync EIP-712 transactions.
 
 Ethereum signing requires a `secp256k1` key. Key generation also supports `ed25519` and `p256` for generic signing.
 
@@ -38,8 +39,15 @@ mnemonic or from the source key interpreted as a BIP-32 master key.
 The response contains the source `key_id`, `curve`, resolved
 `derivation_path`, and `public_key` in hex (compressed SEC1 for secp256k1,
 compressed SEC1 for p256, raw 32-byte public key for ed25519). No derived key or wallet metadata is
-stored. Existing signing endpoints use the source key, not the derived key;
-signing with the derived key is not currently supported.
+stored. Existing `keys/{id}/sign/...` endpoints use the source key.
+
+To sign with a derived key, use `POST /v1/signer/wallets/{id}/{index}/sign/...`.
+The suffix and request body match the corresponding key signing endpoint, for
+example `/wallets/ethereum-main/0/sign/hash` with `{"hash":"..."}` or
+`/wallets/ethereum-main/0/sign/ethereum/transaction` with transaction fields.
+All signing types above are supported. The index is in the path, not the body.
+Derived private keys are held in locked memory and erased after signing; they
+are not persisted.
 
 ## Key storage
 

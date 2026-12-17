@@ -39,6 +39,20 @@ X-Vault-Token: {{vault_dev_token}}
 
 {"index":0}
 
+### Sign hash with wallet at index zero
+POST {{vault_address}}/v1/signer/wallets/secp256k1/0/sign/hash
+Content-Type: application/json
+X-Vault-Token: {{vault_dev_token}}
+
+{"hash":"a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3"}
+
+### Sign Ethereum transaction with wallet at index zero
+POST {{vault_address}}/v1/signer/wallets/secp256k1/0/sign/ethereum/transaction
+Content-Type: application/json
+X-Vault-Token: {{vault_dev_token}}
+
+{"type":"0x0","nonce":"0x0","to":"0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045","gas":"0x5208","gasPrice":"0x4a817c800","chainId":"0x1"}
+
 ### Sign hash
 POST {{vault_address}}/v1/signer/keys/secp256k1/sign/hash
 Content-Type: application/json

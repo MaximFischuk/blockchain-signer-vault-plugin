@@ -77,7 +77,7 @@ func isSignClientError(err error) bool {
 	var coreErr *coreErrors.Error
 	if errors.As(err, &coreErr) {
 		switch coreErr.Code {
-		case coreErrors.MissingFieldCode:
+		case coreErrors.MissingFieldCode, coreErrors.InvalidInputCode:
 			return true
 		}
 	}

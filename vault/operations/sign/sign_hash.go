@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/vault/sdk/logical"
+	coreErrors "github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/core/errors"
 	"github.com/mr-tron/base58"
 )
 
@@ -85,7 +86,7 @@ func decodeHash(hash string, encoding MessageEncoding) ([]byte, error) {
 	case "", MessageEncodingHex:
 		value, err := hex.DecodeString(hash)
 		if err != nil {
-			return nil, fmt.Errorf("invalid hex hash: %w", err)
+			return nil, coreErrors.InvalidInputError(fmt.Sprintf("invalid hex hash: %v", err))
 		}
 		return value, nil
 	case MessageEncodingBase32:
@@ -95,13 +96,13 @@ func decodeHash(hash string, encoding MessageEncoding) ([]byte, error) {
 		}
 		value, err = base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(hash)
 		if err != nil {
-			return nil, fmt.Errorf("invalid base32 hash: %w", err)
+			return nil, coreErrors.InvalidInputError(fmt.Sprintf("invalid base32 hash: %v", err))
 		}
 		return value, nil
 	case MessageEncodingBase58:
 		value, err := base58.Decode(hash)
 		if err != nil {
-			return nil, fmt.Errorf("invalid base58 hash: %w", err)
+			return nil, coreErrors.InvalidInputError(fmt.Sprintf("invalid base58 hash: %v", err))
 		}
 		return value, nil
 	case MessageEncodingBase64URL:
@@ -111,7 +112,7 @@ func decodeHash(hash string, encoding MessageEncoding) ([]byte, error) {
 		}
 		value, err = base64.RawURLEncoding.DecodeString(hash)
 		if err != nil {
-			return nil, fmt.Errorf("invalid base64url hash: %w", err)
+			return nil, coreErrors.InvalidInputError(fmt.Sprintf("invalid base64url hash: %v", err))
 		}
 		return value, nil
 	default:

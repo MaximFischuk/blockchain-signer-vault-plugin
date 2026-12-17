@@ -3,6 +3,7 @@ package bip44
 import (
 	"crypto/sha512"
 	"encoding/hex"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -41,6 +42,17 @@ func TestSLIP10Vectors(t *testing.T) {
 			require.Equal(t, make([]byte, childDataSize+sha512.Size), got.memory[extendedKeySize:], "derivation scratch was not erased")
 		})
 	}
+}
+
+func TestChildPublicKeyError(t *testing.T) {
+	master, err := newMaster(t, crypto.P256, make([]byte, 32))
+	require.NoError(t, err)
+	expected := errors.New("public key failure")
+	curve := curveSpec{publicKey: func([]byte) ([]byte, error) {
+		return nil, expected
+	}}
+	err = curve.child(master, master, 0, make([]byte, childDataSize), make([]byte, sha512.Size))
+	require.ErrorIs(t, err, expected)
 }
 
 func TestNewMasterSLIP10Vector(t *testing.T) {

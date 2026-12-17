@@ -2,22 +2,234 @@ package backend
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"math/big"
 	"strings"
 	"testing"
 
+	"filippo.io/nistec"
+	"github.com/decred/dcrd/dcrec/secp256k1/v4"
+	secp256k1ecdsa "github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
+	"github.com/hashicorp/vault/sdk/framework"
 	"github.com/hashicorp/vault/sdk/logical"
+	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/bip44"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/crypto"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/service"
+	privatekeys "github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/service/keys"
 	"github.com/maximfischuk/blockchain-signer-hashicorp-vault-plugin/vault/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type failingKeyStorage struct {
+	logical.Storage
+}
+
+func (s failingKeyStorage) Get(context.Context, string) (*logical.StorageEntry, error) {
+	return nil, errors.New("storage unavailable")
+}
 
 func TestBackendFactory(t *testing.T) {
 	backend, err := Factory(context.Background(), &logical.BackendConfig{})
 
 	assert.NoError(t, err)
 	assert.NotEmpty(t, backend)
+}
+
+func TestBackendWalletSignHash(t *testing.T) {
+	ctx := context.Background()
+	s := &logical.InmemStorage{}
+	b, err := Factory(ctx, &logical.BackendConfig{StorageView: s})
+	require.NoError(t, err)
+	defer b.Cleanup(ctx)
+	digest := sha256.Sum256([]byte("wallet signing"))
+	hash := hex.EncodeToString(digest[:])
+	seed := append(make([]byte, 31), 1)
+
+	for _, curve := range []string{crypto.Secp256k1, crypto.Ed25519, crypto.P256} {
+		t.Run(curve, func(t *testing.T) {
+			_, err := storage.SavePrivateKey(ctx, s, curve, curve, seed)
+			require.NoError(t, err)
+			source, err := storage.ReadKeyDetails(ctx, s, curve)
+			require.NoError(t, err)
+			for _, index := range []string{"0", "1", "2147483647"} {
+				t.Run(index, func(t *testing.T) {
+					derived, err := b.HandleRequest(ctx, &logical.Request{
+						Operation: logical.UpdateOperation, Path: "wallets/" + curve + "/derive", Storage: s,
+						Data: map[string]any{service.DerivationIndexLabel: index},
+					})
+					require.NoError(t, err)
+					require.NotNil(t, derived)
+					require.False(t, derived.IsError())
+					signed, err := b.HandleRequest(ctx, &logical.Request{
+						Operation: logical.UpdateOperation, Path: "wallets/" + curve + "/" + index + "/sign/hash", Storage: s,
+						Data: map[string]any{service.HashLabel: hash, service.DerivationIndexLabel: "123", service.IDLabel: "other"},
+					})
+					require.NoError(t, err)
+					require.NotNil(t, signed)
+					require.False(t, signed.IsError())
+					public, err := hex.DecodeString(derived.Data[service.PublicKeyLabel].(string))
+					require.NoError(t, err)
+					sourcePublic, err := hex.DecodeString(source.PublicKey)
+					require.NoError(t, err)
+					signature, err := hex.DecodeString(signed.Data[service.SignatureLabel].(string))
+					require.NoError(t, err)
+					switch curve {
+					case crypto.Secp256k1:
+						pub, err := secp256k1.ParsePubKey(public)
+						require.NoError(t, err)
+						sourcePub, err := secp256k1.ParsePubKey(sourcePublic)
+						require.NoError(t, err)
+						sig, err := secp256k1ecdsa.ParseDERSignature(signature)
+						require.NoError(t, err)
+						require.True(t, sig.Verify(digest[:], pub))
+						require.False(t, sig.Verify(digest[:], sourcePub))
+					case crypto.Ed25519:
+						require.True(t, ed25519.Verify(public, digest[:], signature))
+						require.False(t, ed25519.Verify(sourcePublic, digest[:], signature))
+					case crypto.P256:
+						r, s := new(big.Int).SetBytes(signature[:32]), new(big.Int).SetBytes(signature[32:])
+						for _, tc := range []struct {
+							key   []byte
+							valid bool
+						}{{public, true}, {sourcePublic, false}} {
+							point, err := new(nistec.P256Point).SetBytes(tc.key)
+							require.NoError(t, err)
+							pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), point.Bytes())
+							require.NoError(t, err)
+							require.Equal(t, tc.valid, ecdsa.Verify(pub, digest[:], r, s))
+						}
+					}
+				})
+			}
+			entry, err := s.Get(ctx, storage.PrivateKeysStorageKey(curve))
+			require.NoError(t, err)
+			require.Equal(t, seed, entry.Value[2:])
+		})
+	}
+	keys, err := s.List(ctx, storage.PrivateKeysStoragePrefix+"/")
+	require.NoError(t, err)
+	require.Equal(t, []string{"ed25519", "p256", "secp256k1"}, keys)
+}
+
+func TestBackendWalletSigningPaths(t *testing.T) {
+	ctx := context.Background()
+	s := &logical.InmemStorage{}
+	reference := &logical.InmemStorage{}
+	b, err := Factory(ctx, &logical.BackendConfig{StorageView: s})
+	require.NoError(t, err)
+	defer b.Cleanup(ctx)
+	seed := append(make([]byte, 31), 1)
+	_, err = storage.SavePrivateKey(ctx, s, "source", crypto.Secp256k1, seed)
+	require.NoError(t, err)
+	master, err := bip44.NewMaster(crypto.Secp256k1, seed)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, master.Destroy()) }()
+	child, err := bip44.Derive(crypto.Secp256k1, master, "m/44'/0'/0'/0'/0'")
+	require.NoError(t, err)
+	_, err = storage.SavePrivateKey(ctx, reference, "derived", crypto.Secp256k1, child.PrivateKey())
+	require.NoError(t, err)
+	require.NoError(t, child.Destroy())
+
+	payloads := map[string]map[string]any{
+		"hash":    {service.HashLabel: strings.Repeat("01", 32)},
+		"batch":   {service.HashesLabel: []string{strings.Repeat("01", 32), strings.Repeat("02", 32)}},
+		"message": {service.MessageLabel: "hello", service.HashEncodingLabel: "text", service.HashFunctionLabel: "sha256"},
+	}
+	for _, path := range privatekeys.NewController(nil).Paths() {
+		parts := strings.SplitN(path.Pattern, "/sign/", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		suffix := parts[1]
+		if payloads[suffix] == nil {
+			payloads[suffix] = path.Operations[logical.UpdateOperation].Properties().Examples[0].Data
+		}
+	}
+	require.Len(t, payloads, 7)
+	for suffix, data := range payloads {
+		t.Run(suffix, func(t *testing.T) {
+			signed, err := b.HandleRequest(ctx, &logical.Request{
+				Operation: logical.UpdateOperation, Path: "wallets/source/0/sign/" + suffix, Storage: s, Data: data,
+			})
+			require.NoError(t, err)
+			require.NotNil(t, signed)
+			require.False(t, signed.IsError(), "%v", signed.Data)
+			expected, err := b.HandleRequest(ctx, &logical.Request{
+				Operation: logical.UpdateOperation, Path: "keys/derived/sign/" + suffix, Storage: reference, Data: data,
+			})
+			require.NoError(t, err)
+			require.NotNil(t, expected)
+			require.False(t, expected.IsError(), "%v", expected.Data)
+			require.Equal(t, expected.Data, signed.Data)
+
+			missing, err := b.HandleRequest(ctx, &logical.Request{
+				Operation: logical.UpdateOperation, Path: "wallets/missing/0/sign/" + suffix, Storage: s, Data: data,
+			})
+			require.NoError(t, err)
+			require.Nil(t, missing)
+		})
+	}
+	help, err := b.HandleRequest(ctx, &logical.Request{Operation: logical.HelpOperation})
+	require.NoError(t, err)
+	doc, ok := help.Data["openapi"].(*framework.OASDocument)
+	require.True(t, ok)
+	for suffix := range payloads {
+		path := doc.Paths["/wallets/{id}/{index}/sign/"+suffix]
+		require.NotNil(t, path, "%s", suffix)
+		require.NotNil(t, path.Post, "%s", suffix)
+	}
+	for _, index := range []string{"-1", "1.5", "2147483648", "invalid"} {
+		resp, err := b.HandleRequest(ctx, &logical.Request{
+			Operation: logical.UpdateOperation, Path: "wallets/source/" + index + "/sign/hash", Storage: s,
+			Data: map[string]any{service.HashLabel: strings.Repeat("01", 32)},
+		})
+		require.NoError(t, err)
+		require.NotNil(t, resp)
+		require.True(t, resp.IsError(), "%s", index)
+	}
+	resp, err := b.HandleRequest(ctx, &logical.Request{
+		Operation: logical.UpdateOperation, Path: "wallets/source/0/sign/hash", Storage: s,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+	require.True(t, resp.IsError())
+	for _, path := range []string{"wallets/source/0/sign/hash", "keys/source/sign/hash"} {
+		resp, err := b.HandleRequest(ctx, &logical.Request{
+			Operation: logical.UpdateOperation, Path: path, Storage: s,
+			Data: map[string]any{service.HashLabel: "not-hex"},
+		})
+		require.NoError(t, err)
+		require.NotNil(t, resp)
+		require.True(t, resp.IsError())
+	}
+	resp, err = b.HandleRequest(ctx, &logical.Request{
+		Operation: logical.UpdateOperation, Path: "wallets/source/0/sign/batch", Storage: s,
+		Data: map[string]any{service.HashesLabel: []string{"not-hex"}},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+	require.True(t, resp.IsError())
+	resp, err = b.HandleRequest(ctx, &logical.Request{
+		Operation: logical.UpdateOperation, Path: "wallets/source/0/sign/hash",
+		Storage: failingKeyStorage{Storage: s}, Data: payloads["hash"],
+	})
+	require.Nil(t, resp)
+	require.Error(t, err)
+	_, err = storage.SavePrivateKey(ctx, s, "ed", crypto.Ed25519, seed)
+	require.NoError(t, err)
+	resp, err = b.HandleRequest(ctx, &logical.Request{
+		Operation: logical.UpdateOperation, Path: "wallets/ed/0/sign/ethereum/transaction", Storage: s,
+		Data: payloads["ethereum/transaction"],
+	})
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+	require.True(t, resp.IsError())
 }
 
 func TestBackendDeriveWallet(t *testing.T) {
