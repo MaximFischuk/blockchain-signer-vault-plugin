@@ -2,7 +2,7 @@ package version
 
 import "fmt"
 
-const Version = "0.0.1"
+const Version = "0.2.0"
 
 var (
 	Name      string
